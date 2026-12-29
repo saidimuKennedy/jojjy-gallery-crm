@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import {
   Button,
   Card,
+  Chip,
+  CurrencyField,
   EmptyState,
   Field,
   FileDropzone,
@@ -31,6 +33,7 @@ import MediaUrlField from "@/components/Admin/MediaUrlField";
 import { normalizeMediaUrl } from "@/lib/media-url";
 import { useResumeAction } from "@/hooks/useResumeAction";
 import { useFormDraft } from "@/hooks/useFormDraft";
+import { useStoreCurrency } from "@/hooks/useStoreCurrency";
 
 const emptyArtworkForm = (): ArtworkFormData => ({
   title: "",
@@ -95,6 +98,7 @@ interface ArtworkFormData {
 const ArtworksManagement = () => {
   const { artworks, isLoading, error, mutate } = useArtworks({ limit: "all" });
   const { seriesList, isLoading: seriesLoading } = useSeriesList();
+  const { currency: storeCurrency } = useStoreCurrency();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingArtwork, setEditingArtwork] =
     useState<ArtworkWithRelations | null>(null);
@@ -118,6 +122,7 @@ const ArtworksManagement = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [imageLink, setImageLink] = useState("");
 
   useEffect(() => {
     if (!isModalOpen) {
@@ -141,6 +146,7 @@ const ArtworksManagement = () => {
       });
       setSubmitError(null);
       setSuccessMessage(null);
+      setImageLink("");
     } else if (editingArtwork) {
       setFormData({
         title: editingArtwork.title || "",
@@ -205,6 +211,19 @@ const ArtworksManagement = () => {
 
   const closeModal = () => {
     setIsModalOpen(false);
+  };
+
+  const applyImageLink = () => {
+    const value = imageLink.trim();
+    if (!value) return;
+    const { url, error } = normalizeMediaUrl(value);
+    if (error || !url) {
+      setSubmitError(error || "Invalid link.");
+      return;
+    }
+    setSubmitError(null);
+    setFormData((prev) => ({ ...prev, imageUrl: url, imageFile: null }));
+    setImageLink("");
   };
 
   const handleInputChange = (
@@ -574,7 +593,7 @@ const ArtworksManagement = () => {
         }
         onClose={closeModal}
         editor
-        wide
+        extraWide
         footer={
           <>
             {submitError && (
@@ -603,9 +622,12 @@ const ArtworksManagement = () => {
           </>
         }
       >
-        <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+        <form
+          className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start"
+          onSubmit={(e) => e.preventDefault()}
+        >
           {artworkDraft.recovered && (
-            <p className="text-xs text-ink-500">
+            <p className="text-xs text-ink-500 lg:col-span-2">
               Draft recovered —{" "}
               <button
                 type="button"
@@ -621,139 +643,37 @@ const ArtworksManagement = () => {
             </p>
           )}
 
-          <Field label="Title" required>
-            <TextField
-              name="title"
-              value={formData.title}
-              onChange={handleInputChange}
-              placeholder="Enter artwork title"
-              required
-            />
-          </Field>
-          <Field label="Artist" required>
-            <TextField
-              name="artist"
-              value={formData.artist}
-              onChange={handleInputChange}
-              placeholder="Enter artist's name"
-              required
-            />
-          </Field>
-          <Field label="Category" required>
-            <TextField
-              name="category"
-              value={formData.category}
-              onChange={handleInputChange}
-              placeholder="e.g., Abstract, Portrait, Landscape"
-              required
-            />
-          </Field>
-          <Field label="Description">
-            <TextArea
-              name="description"
-              value={formData.description || ""}
-              onChange={handleInputChange}
-              rows={3}
-              placeholder="Provide a detailed description of the artwork"
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Medium" required>
-              <TextField
-                name="medium"
-                value={formData.medium}
-                onChange={handleInputChange}
-                placeholder="e.g., Ink and bleach on paper"
-                required
-              />
-            </Field>
-            <Field label="Dimensions (size)">
-              <TextField
-                name="dimensions"
-                value={formData.dimensions || ""}
-                onChange={handleInputChange}
-                placeholder="e.g., 24 x 36 inches"
-              />
-            </Field>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Year" required>
-              <TextField
-                type="number"
-                name="year"
-                value={formData.year}
-                onChange={handleInputChange}
-                placeholder="e.g., 2024"
-                required
-              />
-            </Field>
-            <Field label="Price ($)" required>
-              <TextField
-                type="number"
-                name="price"
-                value={formData.price}
-                onChange={handleInputChange}
-                placeholder="e.g., 1500"
-                required
-              />
-            </Field>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Series">
-              <Select
-                name="seriesId"
-                value={formData.seriesId || ""}
-                onChange={handleInputChange}
-              >
-                <option value="">-- Select Series (optional) --</option>
-                {seriesList.map((series) => (
-                  <option key={series.id} value={series.id}>
-                    {series.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              label="Collector status"
-              hint="Sold or collected works stay visible on the site instead of disappearing."
-            >
-              <Select name="status" value={formData.status} onChange={handleInputChange}>
-                {ARTWORK_STATUS_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
+          {/* Left / hierarchy 1: the artwork itself */}
+          <div className="space-y-3 lg:sticky lg:top-0 lg:self-start">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[0.8rem] font-medium text-ink-700">
+                Main image <span className="text-red-600">*</span>
+              </span>
+              <Chip tone="info">Primary image</Chip>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-6">
-            <label className="flex items-center gap-2 text-sm text-ink-700">
-              <input
-                type="checkbox"
-                name="inGallery"
-                checked={formData.inGallery}
-                onChange={handleInputChange}
-                className="h-4 w-4 rounded border-border text-accent-600 focus:ring-accent-100"
-              />
-              In gallery
-            </label>
-            <label className="flex items-center gap-2 text-sm text-ink-700">
-              <input
-                type="checkbox"
-                name="isAvailable"
-                checked={formData.isAvailable}
-                onChange={handleInputChange}
-                className="h-4 w-4 rounded border-border text-accent-600 focus:ring-accent-100"
-              />
-              Available for purchase
-            </label>
-          </div>
+            <div className="overflow-hidden rounded-card border border-border bg-ink-50 shadow-card">
+              <div className="flex h-[min(44vh,460px)] min-h-[240px] w-full items-center justify-center overflow-hidden">
+                {formData.imageUrl ? (
+                  <img
+                    src={formData.imageUrl}
+                    alt="Artwork preview"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center text-ink-400">
+                    <ImageIcon size={32} />
+                    <span className="mt-2 text-sm">No image yet</span>
+                  </div>
+                )}
+              </div>
+            </div>
 
-          <div>
-            <Field label="Artwork main image" required>
+            <div className="flex items-start gap-2">
               <FileDropzone
                 accept="image/*"
+                compact
+                className="min-w-0 flex-1"
                 onFiles={([file]) => {
                   setSubmitError(null);
                   setFormData((prev) => ({
@@ -763,37 +683,18 @@ const ArtworksManagement = () => {
                   }));
                 }}
                 onReject={() => setSubmitError("Choose an image file.")}
-              />
-            </Field>
-            <TextField
-              type="url"
-              placeholder="…or paste an image link (Drive, Dropbox, URL)"
-              className="mt-2"
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                const el = e.target as HTMLInputElement;
-                const { url, error } = normalizeMediaUrl(el.value);
-                if (error || !url) {
-                  setSubmitError(error || "Invalid link.");
-                  return;
-                }
-                setSubmitError(null);
-                setFormData((prev) => ({ ...prev, imageUrl: url, imageFile: null }));
-                el.value = "";
-              }}
-            />
-            {formData.imageUrl && (
-              <div className="mt-3 flex items-center gap-4">
-                <img
-                  src={formData.imageUrl}
-                  alt="Artwork preview"
-                  className="h-24 w-24 rounded-field border border-border object-cover"
-                />
-                <p className="text-sm text-ink-600">Current main image</p>
+              >
+                <span className="font-medium text-ink-700">
+                  {formData.imageUrl ? "Replace image" : "Upload image"}
+                </span>
+                <span className="text-xs text-ink-500">
+                  Drag a file here, or click to browse
+                </span>
+              </FileDropzone>
+              {formData.imageUrl && (
                 <Button
                   variant="ghost"
-                  className="px-2 py-1 text-red-600 hover:bg-red-50 hover:text-red-700"
+                  className="shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700"
                   onClick={() =>
                     setFormData((prev) => ({
                       ...prev,
@@ -804,74 +705,264 @@ const ArtworksManagement = () => {
                 >
                   Remove
                 </Button>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-start gap-2">
+                <TextField
+                  type="url"
+                  aria-label="Or paste an image link"
+                  placeholder="…or paste an image link"
+                  className="min-w-0"
+                  value={imageLink}
+                  onChange={(e) => setImageLink(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    applyImageLink();
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  className="shrink-0"
+                  onClick={applyImageLink}
+                >
+                  Use link
+                </Button>
               </div>
-            )}
+              <p className="text-xs text-ink-400">
+                Drive and Dropbox share links are converted automatically.
+              </p>
+            </div>
           </div>
 
-          <SectionHeading
-            action={
-              <Button
-                variant="secondary"
-                className="px-3 py-1.5 text-xs"
-                onClick={addMediaFile}
-              >
-                <Plus size={14} /> Add media file
-              </Button>
-            }
-          >
-            Additional media files
-          </SectionHeading>
+          {/* Right: metadata, secondary to the image */}
           <div className="space-y-4">
-            {formData.mediaFiles.map((mf, index) => (
-              <div
-                key={index}
-                className="relative space-y-3 rounded-field border border-border p-4"
-              >
-                <Button
-                  variant="ghost"
-                  className="absolute right-2 top-2 px-1.5 py-1 text-ink-400 hover:bg-red-50 hover:text-red-600"
-                  aria-label="Remove media"
-                  onClick={() => removeMediaFile(index)}
-                >
-                  <X size={16} />
-                </Button>
-                <MediaUrlField
-                  label="File"
-                  value={mf.url || ""}
-                  onChange={(url) => handleMediaFileChange(index, "url", url)}
+            <Field label="Title" required>
+              <TextField
+                name="title"
+                value={formData.title}
+                onChange={handleInputChange}
+                placeholder="Enter artwork title"
+                required
+              />
+            </Field>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Artist" required>
+                <TextField
+                  name="artist"
+                  value={formData.artist}
+                  onChange={handleInputChange}
+                  placeholder="Enter artist's name"
+                  required
                 />
-                <Field label="Type">
-                  <Select
-                    value={mf.type || "IMAGE"}
-                    onChange={(e) =>
-                      handleMediaFileChange(index, "type", e.target.value)
-                    }
+              </Field>
+              <Field label="Category" required>
+                <TextField
+                  name="category"
+                  value={formData.category}
+                  onChange={handleInputChange}
+                  placeholder="e.g., Abstract, Portrait, Landscape"
+                  required
+                />
+              </Field>
+            </div>
+
+            <Field label="Description">
+              <TextArea
+                name="description"
+                value={formData.description || ""}
+                onChange={handleInputChange}
+                rows={3}
+                placeholder="Provide a detailed description of the artwork"
+              />
+            </Field>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Medium" required>
+                <TextField
+                  name="medium"
+                  value={formData.medium}
+                  onChange={handleInputChange}
+                  placeholder="e.g., Ink and bleach on paper"
+                  required
+                />
+              </Field>
+              <Field label="Dimensions (size)">
+                <TextField
+                  name="dimensions"
+                  value={formData.dimensions || ""}
+                  onChange={handleInputChange}
+                  placeholder="e.g., 24 x 36 inches"
+                />
+              </Field>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Year" required>
+                <TextField
+                  type="number"
+                  name="year"
+                  value={formData.year}
+                  onChange={handleInputChange}
+                  placeholder="e.g., 2024"
+                  required
+                />
+              </Field>
+              <Field label="Price" required>
+                <CurrencyField
+                  currency={storeCurrency}
+                  name="price"
+                  value={formData.price}
+                  onChange={handleInputChange}
+                  placeholder="e.g., 1500"
+                  required
+                />
+              </Field>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Series">
+                <Select
+                  name="seriesId"
+                  value={formData.seriesId || ""}
+                  onChange={handleInputChange}
+                >
+                  <option value="">-- Select Series (optional) --</option>
+                  {seriesList.map((series) => (
+                    <option key={series.id} value={series.id}>
+                      {series.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label="Collector status"
+                hint="Sold or collected works stay visible on the site instead of disappearing."
+              >
+                <Select
+                  name="status"
+                  value={formData.status}
+                  onChange={handleInputChange}
+                >
+                  {ARTWORK_STATUS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6">
+              <label className="flex items-center gap-2 text-sm text-ink-700">
+                <input
+                  type="checkbox"
+                  name="inGallery"
+                  checked={formData.inGallery}
+                  onChange={handleInputChange}
+                  className="h-4 w-4 rounded border-border text-accent-600 focus:ring-accent-100"
+                />
+                In gallery
+              </label>
+              <label className="flex items-center gap-2 text-sm text-ink-700">
+                <input
+                  type="checkbox"
+                  name="isAvailable"
+                  checked={formData.isAvailable}
+                  onChange={handleInputChange}
+                  className="h-4 w-4 rounded border-border text-accent-600 focus:ring-accent-100"
+                />
+                Available for purchase
+              </label>
+            </div>
+
+            <div className="space-y-3 border-t border-border pt-4">
+              <SectionHeading
+                className="mb-0"
+                action={
+                  <Button
+                    variant="secondary"
+                    className="px-3 py-1.5 text-xs"
+                    onClick={addMediaFile}
                   >
-                    <option value="IMAGE">Image</option>
-                    <option value="VIDEO">Video</option>
-                    <option value="AUDIO">Audio</option>
-                  </Select>
-                </Field>
-                <Field label="Description">
-                  <TextField
-                    value={mf.description || ""}
-                    onChange={(e) =>
-                      handleMediaFileChange(index, "description", e.target.value)
-                    }
-                    placeholder="Description (optional)"
-                  />
-                </Field>
-                <Field label="Thumbnail URL">
-                  <TextField
-                    value={mf.thumbnailUrl || ""}
-                    onChange={(e) =>
-                      handleMediaFileChange(index, "thumbnailUrl", e.target.value)
-                    }
-                    placeholder="Thumbnail URL (optional)"
-                  />
-                </Field>
-              </div>
-            ))}
+                    <Plus size={14} /> Add media file
+                  </Button>
+                }
+              >
+                Additional media files
+              </SectionHeading>
+              {formData.mediaFiles.length === 0 ? (
+                <div className="rounded-field border border-dashed border-border bg-ink-50/60 px-4 py-3 text-xs text-ink-500">
+                  No additional media files yet.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {formData.mediaFiles.map((mf, index) => (
+                    <div
+                      key={index}
+                      className="relative space-y-3 rounded-field border border-border p-4"
+                    >
+                      <Button
+                        variant="ghost"
+                        className="absolute right-2 top-2 px-1.5 py-1 text-ink-400 hover:bg-red-50 hover:text-red-600"
+                        aria-label="Remove media"
+                        onClick={() => removeMediaFile(index)}
+                      >
+                        <X size={16} />
+                      </Button>
+                      <MediaUrlField
+                        label="File"
+                        value={mf.url || ""}
+                        onChange={(url) =>
+                          handleMediaFileChange(index, "url", url)
+                        }
+                      />
+                      <Field label="Type">
+                        <Select
+                          value={mf.type || "IMAGE"}
+                          onChange={(e) =>
+                            handleMediaFileChange(index, "type", e.target.value)
+                          }
+                        >
+                          <option value="IMAGE">Image</option>
+                          <option value="VIDEO">Video</option>
+                          <option value="AUDIO">Audio</option>
+                        </Select>
+                      </Field>
+                      <Field label="Description">
+                        <TextField
+                          value={mf.description || ""}
+                          onChange={(e) =>
+                            handleMediaFileChange(
+                              index,
+                              "description",
+                              e.target.value
+                            )
+                          }
+                          placeholder="Description (optional)"
+                        />
+                      </Field>
+                      <Field label="Thumbnail URL">
+                        <TextField
+                          value={mf.thumbnailUrl || ""}
+                          onChange={(e) =>
+                            handleMediaFileChange(
+                              index,
+                              "thumbnailUrl",
+                              e.target.value
+                            )
+                          }
+                          placeholder="Thumbnail URL (optional)"
+                        />
+                      </Field>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </form>
       </Modal>

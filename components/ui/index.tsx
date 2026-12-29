@@ -436,6 +436,7 @@ export function FileDropzone({
   multiple = false,
   disabled,
   busy,
+  compact = false,
   onFiles,
   onReject,
   children,
@@ -445,6 +446,7 @@ export function FileDropzone({
   multiple?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  compact?: boolean;
   onFiles: (files: File[]) => void;
   onReject?: (rejected: File[]) => void;
   children?: React.ReactNode;
@@ -495,7 +497,8 @@ export function FileDropzone({
         if (!inactive) take(e.dataTransfer.files);
       }}
       className={clsx(
-        "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-field border border-dashed px-4 py-5 text-center text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100",
+        "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-field border border-dashed text-center text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100",
+        compact ? "px-4 py-2.5" : "px-4 py-5",
         dragging
           ? "border-accent-500 bg-accent-50 text-accent-700"
           : "border-ink-200 bg-surface text-ink-600 hover:border-accent-500",
@@ -740,6 +743,7 @@ export function Modal({
   children,
   footer,
   wide,
+  extraWide,
   editor,
 }: {
   open: boolean;
@@ -749,6 +753,8 @@ export function Modal({
   children: React.ReactNode;
   footer?: React.ReactNode;
   wide?: boolean;
+  /** Widest editor variant for split layouts (e.g. image + form). */
+  extraWide?: boolean;
   /**
    * Long-form editor variant: the dialog is constrained to the viewport with a
    * sticky header, a single scrollable body, and a sticky action footer. On
@@ -896,7 +902,11 @@ export function Modal({
           className={clsx(
             "flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden border-border bg-surface shadow-pop sm:h-auto sm:rounded-card sm:border",
             "sm:max-h-[calc(100dvh-32px)]",
-            wide ? "sm:max-w-3xl" : "sm:max-w-2xl"
+            extraWide
+              ? "sm:max-w-5xl"
+              : wide
+                ? "sm:max-w-3xl"
+                : "sm:max-w-2xl"
           )}
           onClick={(e) => e.stopPropagation()}
         >
@@ -930,7 +940,7 @@ export function Modal({
         tabIndex={-1}
         className={clsx(
           "w-full rounded-card border border-border bg-surface p-6 shadow-pop",
-          wide ? "max-w-3xl" : "max-w-lg"
+          extraWide ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-lg"
         )}
         onClick={(e) => e.stopPropagation()}
       >
