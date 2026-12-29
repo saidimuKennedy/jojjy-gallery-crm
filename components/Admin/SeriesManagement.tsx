@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   Button,
+  Chip,
   EmptyState,
   ErrorState,
   Field,
@@ -19,6 +20,7 @@ import { APIError } from "@/types/api";
 import { Series } from "@prisma/client";
 import { useResumeAction } from "@/hooks/useResumeAction";
 import { useFormDraft } from "@/hooks/useFormDraft";
+import { useArtworks } from "@/hooks/useArtWorks";
 
 interface SeriesFormData {
   id?: number;
@@ -46,6 +48,7 @@ const SeriesManagement = () => {
     isLoading,
     mutate,
   } = useSWR<Series[]>("/api/series", fetcher);
+  const { artworks } = useArtworks({ limit: "all" });
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSeries, setEditingSeries] = useState<Series | null>(null);
@@ -93,6 +96,10 @@ const SeriesManagement = () => {
     onRestore: (v) => setFormData(v),
     enabled: isModalOpen,
   });
+
+  const seriesArtworks = editingSeries
+    ? artworks.filter((artwork) => artwork.series?.id === editingSeries.id)
+    : [];
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newName = e.target.value;
@@ -293,143 +300,285 @@ const SeriesManagement = () => {
 
       {/* Add/Edit Series Modal */}
       <Modal
-          open={isModalOpen}
-          title={editingSeries ? "Edit series" : "New series"}
-          description={
-            editingSeries
-              ? "Update series details"
-              : "Group artworks into a collection"
-          }
-          onClose={closeModal}
-          editor
-          wide
-          footer={
-            <>
-              {submitError && (
-                <span className="mr-auto text-sm text-red-600">{submitError}</span>
-              )}
-              {successMessage && (
-                <span className="mr-auto text-sm text-green-700">
-                  {successMessage}
-                </span>
-              )}
-              {seriesDraft.savedAt && (
-                <span className="mr-auto text-xs text-ink-400">
-                  Draft saved locally
-                </span>
-              )}
-              <Button
-                variant="secondary"
-                onClick={closeModal}
-                disabled={isSubmitting}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form="series-form"
-                disabled={isSubmitting}
-              >
-                {isSubmitting
-                  ? editingSeries
-                    ? "Updating…"
-                    : "Adding…"
-                  : editingSeries
-                    ? "Update Series"
-                    : "Add Series"}
-              </Button>
-            </>
-          }
-        >
-          {seriesDraft.recovered && (
-            <p className="text-xs text-ink-500">
-              Draft recovered —{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  seriesDraft.discard();
-                  setFormData(
-                    editingSeries
-                      ? {
-                          id: editingSeries.id,
-                          name: editingSeries.name,
-                          slug: editingSeries.slug,
-                          description: editingSeries.description || "",
-                          introduction: editingSeries.introduction || "",
-                          artistStatement: editingSeries.artistStatement || "",
-                          filmUrl: editingSeries.filmUrl || "",
-                        }
-                      : emptyForm()
-                  );
-                }}
-                className="text-accent-700 underline-offset-2 hover:underline"
-              >
-                discard
-              </button>
-            </p>
-          )}
+        open={isModalOpen}
+        title={editingSeries ? "Edit series" : "New series"}
+        description={
+          editingSeries
+            ? "Update series details"
+            : "Group artworks into a collection"
+        }
+        onClose={closeModal}
+        editor
+        extraWide
+        footer={
+          <>
+            {submitError && (
+              <span className="mr-auto text-sm text-red-600">{submitError}</span>
+            )}
+            {successMessage && (
+              <span className="mr-auto text-sm text-green-700">
+                {successMessage}
+              </span>
+            )}
+            {seriesDraft.savedAt && (
+              <span className="mr-auto text-xs text-ink-400">
+                Draft saved locally
+              </span>
+            )}
+            <Button
+              variant="secondary"
+              onClick={closeModal}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" form="series-form" disabled={isSubmitting}>
+              {isSubmitting
+                ? editingSeries
+                  ? "Updating…"
+                  : "Adding…"
+                : editingSeries
+                  ? "Update Series"
+                  : "Add Series"}
+            </Button>
+          </>
+        }
+      >
+        {seriesDraft.recovered && (
+          <p className="text-xs text-ink-500">
+            Draft recovered —{" "}
+            <button
+              type="button"
+              onClick={() => {
+                seriesDraft.discard();
+                setFormData(
+                  editingSeries
+                    ? {
+                        id: editingSeries.id,
+                        name: editingSeries.name,
+                        slug: editingSeries.slug,
+                        description: editingSeries.description || "",
+                        introduction: editingSeries.introduction || "",
+                        artistStatement: editingSeries.artistStatement || "",
+                        filmUrl: editingSeries.filmUrl || "",
+                      }
+                    : emptyForm()
+                );
+              }}
+              className="text-accent-700 underline-offset-2 hover:underline"
+            >
+              discard
+            </button>
+          </p>
+        )}
 
-          <form id="series-form" onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Name" required>
-                <TextField
-                  id="name"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleNameChange}
-                  required
-                />
-              </Field>
-              <Field label="Slug" hint="Auto-generated from the name.">
-                <TextField
-                  id="slug"
-                  name="slug"
-                  value={formData.slug}
+        <form
+          id="series-form"
+          onSubmit={handleSubmit}
+          className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start"
+        >
+          {/* Collection page preview */}
+          <div className="space-y-3 lg:sticky lg:top-0 lg:self-start">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[0.8rem] font-medium text-ink-700">
+                Collection page preview
+              </span>
+              <Chip tone="info">Public page</Chip>
+            </div>
+
+            <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+              <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
+                <span className="truncate font-mono text-[11px] text-ink-400">
+                  jojjy.gallery/portfolio/{formData.slug || "your-series"}
+                </span>
+                <span className="shrink-0 text-[11px] text-ink-400">
+                  Live preview
+                </span>
+              </div>
+              <div className="max-h-[390px] overflow-hidden bg-surface px-5 py-6 text-center">
+                <p className="text-[9px] uppercase tracking-[0.2em] text-ink-400">
+                  Series
+                </p>
+                <h3 className="mt-1.5 break-words text-2xl font-semibold tracking-tight text-ink-900">
+                  {formData.name || "Untitled series"}
+                </h3>
+                <p className="mx-auto mt-2 max-w-xs text-xs leading-relaxed text-ink-500">
+                  {formData.description ||
+                    "Short description appears here on the portfolio index and collection card."}
+                </p>
+
+                <div className="mt-5 border-t border-border pt-4">
+                  <p className="text-[9px] uppercase tracking-[0.2em] text-ink-400">
+                    Introduction
+                  </p>
+                  <p className="mx-auto mt-1.5 max-w-xs whitespace-pre-line text-[11px] leading-relaxed text-ink-500">
+                    {formData.introduction ||
+                      "Opening framing text appears at the top of the exhibition page."}
+                  </p>
+                </div>
+
+                <div className="mt-4 border-t border-border pt-4">
+                  <p className="text-[9px] uppercase tracking-[0.2em] text-ink-400">
+                    Works · {seriesArtworks.length}
+                  </p>
+                  {seriesArtworks.length > 0 ? (
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      {seriesArtworks.slice(0, 4).map((artwork) => (
+                        <div key={artwork.id} className="min-w-0">
+                          <div className="aspect-[4/5] overflow-hidden rounded-field bg-ink-100">
+                            <img
+                              src={artwork.imageUrl}
+                              alt=""
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                          <p className="mt-1.5 truncate text-[11px] font-medium text-ink-800">
+                            {artwork.title}
+                          </p>
+                          <p className="truncate text-[10px] text-ink-400">
+                            {[artwork.year, artwork.medium]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mx-auto mt-2 max-w-xs text-[11px] leading-relaxed text-ink-400">
+                      Artworks assigned to this series from Artwork Management
+                      will appear here.
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-4 border-t border-border pt-4">
+                  <p className="text-[9px] uppercase tracking-[0.2em] text-ink-400">
+                    Artist statement
+                  </p>
+                  <blockquote className="mx-auto mt-2 max-w-xs whitespace-pre-line text-sm italic leading-relaxed text-ink-700">
+                    {formData.artistStatement ||
+                      "Artist statement appears as a pull quote below the works."}
+                  </blockquote>
+                </div>
+
+                <div className="mt-4 border-t border-border pt-4">
+                  <p className="text-[9px] uppercase tracking-[0.2em] text-ink-400">
+                    Film
+                  </p>
+                  {formData.filmUrl ? (
+                    <div className="mx-auto mt-2 flex aspect-video max-w-[220px] items-center justify-center rounded-field border border-accent-100 bg-accent-50 px-3 text-[10px] font-medium text-accent-700">
+                      Film embed ready
+                    </div>
+                  ) : (
+                    <div className="mx-auto mt-2 flex aspect-video max-w-[220px] items-center justify-center rounded-field border border-dashed border-ink-200 bg-ink-50 text-[10px] text-ink-400">
+                      Film embed appears here
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-500">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-ink-50 px-2.5 py-1">
+                {seriesArtworks.length} artwork
+                {seriesArtworks.length === 1 ? "" : "s"}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-ink-50 px-2.5 py-1">
+                {formData.filmUrl ? "Film link set" : "No film link"}
+              </span>
+            </div>
+            <p className="text-xs text-ink-400">
+              Preview updates as you type. Artwork membership is managed from
+              each artwork.
+            </p>
+          </div>
+
+          {/* Form */}
+          <div className="space-y-5">
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold text-ink-800">
+                Collection details
+              </h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Name" required>
+                  <TextField
+                    id="name"
+                    name="name"
+                    value={formData.name}
+                    onChange={handleNameChange}
+                    required
+                  />
+                </Field>
+                <Field label="Slug" hint="Auto-generated from the name.">
+                  <TextField
+                    id="slug"
+                    name="slug"
+                    value={formData.slug}
+                    onChange={handleChange}
+                    readOnly
+                    className="bg-ink-100 text-ink-500"
+                  />
+                </Field>
+              </div>
+              <Field
+                label="Description"
+                hint="Short summary shown on the portfolio index and collection card."
+              >
+                <TextArea
+                  id="description"
+                  name="description"
+                  value={formData.description}
                   onChange={handleChange}
-                  readOnly
-                  className="bg-ink-100"
+                  rows={3}
                 />
               </Field>
             </div>
-            <Field label="Description">
-              <TextArea
-                id="description"
-                name="description"
-                value={formData.description}
-                onChange={handleChange}
-                rows={3}
-              />
-            </Field>
-            <Field label="Introduction (exhibition page)">
-              <TextArea
-                id="introduction"
-                name="introduction"
-                value={formData.introduction}
-                onChange={handleChange}
-                rows={3}
-              />
-            </Field>
-            <Field label="Artist statement">
-              <TextArea
-                id="artistStatement"
-                name="artistStatement"
-                value={formData.artistStatement}
-                onChange={handleChange}
-                rows={4}
-              />
-            </Field>
-            <Field label="Film URL (YouTube / Vimeo)">
-              <TextField
-                type="url"
-                id="filmUrl"
-                name="filmUrl"
-                value={formData.filmUrl}
-                onChange={handleChange}
-                placeholder="https://..."
-              />
-            </Field>
-          </form>
-        </Modal>
+
+            <div className="space-y-4 border-t border-border pt-5">
+              <h3 className="text-sm font-semibold text-ink-800">
+                Exhibition page
+              </h3>
+              <Field
+                label="Introduction"
+                hint="Opening framing text at the top of the public exhibition page."
+              >
+                <TextArea
+                  id="introduction"
+                  name="introduction"
+                  value={formData.introduction}
+                  onChange={handleChange}
+                  rows={3}
+                />
+              </Field>
+              <Field
+                label="Artist statement"
+                hint="Shown as a pull quote below the works."
+              >
+                <TextArea
+                  id="artistStatement"
+                  name="artistStatement"
+                  value={formData.artistStatement}
+                  onChange={handleChange}
+                  rows={3}
+                />
+              </Field>
+              <Field
+                label="Film URL (YouTube / Vimeo)"
+                hint="YouTube and Vimeo links are embedded as the collection film."
+              >
+                <TextField
+                  type="url"
+                  id="filmUrl"
+                  name="filmUrl"
+                  value={formData.filmUrl}
+                  onChange={handleChange}
+                  placeholder="https://..."
+                />
+              </Field>
+            </div>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

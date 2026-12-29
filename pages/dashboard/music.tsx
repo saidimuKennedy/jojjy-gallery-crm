@@ -137,6 +137,14 @@ function publishTone(status: string): "neutral" | "success" | "warning" | "info"
   return "neutral";
 }
 
+/** Track durations are stored in seconds; preview them as m:ss. */
+function formatTrackDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
 // Public gallery base URL for "View public page" links. The gallery is a
 // separate deployment; without this configured there is nowhere to link to,
 // so the action is hidden rather than guessed.
@@ -499,6 +507,25 @@ export default function MusicPage() {
     mutatePlans();
     toast.success(plan.active ? "Plan deactivated" : "Plan reactivated");
   };
+
+  const previewCurrency = form.currency || storeCurrency;
+  const accessLabel =
+    form.accessMode === "FREE"
+      ? "Free"
+      : form.accessMode === "MEMBERS_ONLY"
+        ? "Members only"
+        : form.price.trim() && Number.isFinite(Number(form.price))
+          ? `Paid · ${previewCurrency} ${Number(form.price).toLocaleString(
+              undefined,
+              { maximumFractionDigits: 2 }
+            )}`
+          : "Paid";
+  const previewLimitLabel =
+    form.accessMode === "FREE"
+      ? "No limit"
+      : `${form.paidPlayLimit.trim() || "0"} free play${
+          form.paidPlayLimit.trim() === "1" ? "" : "s"
+        }`;
 
   return (
     <DashboardLayout>
@@ -869,7 +896,7 @@ export default function MusicPage() {
         }
         onClose={close}
         editor
-        wide
+        extraWide
         footer={
           <>
             {releaseDraft.savedAt && (
@@ -877,7 +904,7 @@ export default function MusicPage() {
                 Draft saved locally
               </span>
             )}
-            <Button variant="secondary" onClick={close}>
+            <Button variant="secondary" onClick={close} disabled={saving}>
               Close
             </Button>
             <Button type="button" disabled={saving} onClick={saveRelease}>
@@ -886,254 +913,422 @@ export default function MusicPage() {
           </>
         }
       >
-        <div className="space-y-3">
-          {releaseDraft.recovered && (
-            <p className="text-xs text-ink-500">
-              Draft recovered — your unfinished work was restored.{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  releaseDraft.discard();
-                  if (editing) openEdit({ ...editing });
-                  else setForm(emptyForm());
-                }}
-                className="text-accent-700 underline-offset-2 hover:underline"
-              >
-                Discard draft
-              </button>
-            </p>
-          )}
-          {formError && (
-            <Alert tone="danger" title="Could not save release">
-              {formError}
-            </Alert>
-          )}
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Title" required>
-              <TextField
-                value={form.title}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    title: e.target.value,
-                    // Slug tracks the title until the release exists; stored
-                    // slugs are never rewritten on edit.
-                    slug: editing ? f.slug : slugify(e.target.value),
-                  }))
-                }
-                required
-              />
-            </Field>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start">
+          {/* Release preview + cover controls */}
+          <div className="space-y-3 lg:sticky lg:top-0 lg:self-start">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[0.8rem] font-medium text-ink-700">
+                Release preview
+              </span>
+              <StatusBadge tone={publishTone(form.publishStatus)}>
+                {form.publishStatus}
+              </StatusBadge>
+            </div>
+
+            <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+              <div className="relative aspect-[4/3] overflow-hidden bg-ink-100">
+                {form.coverImage && (
+                  <img
+                    src={form.coverImage}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-ink-950/75 via-ink-950/20 to-transparent" />
+                <div className="absolute bottom-3 left-4 right-4 text-white">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-white/30 bg-white/15 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wide backdrop-blur-sm">
+                      {form.releaseType.replace(/_/g, " ")}
+                    </span>
+                    <span className="rounded-full border border-white/30 bg-white/15 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wide backdrop-blur-sm">
+                      {form.accessMode.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                  <h3 className="mt-2 break-words text-3xl font-semibold leading-none tracking-tight">
+                    {form.title || "Untitled release"}
+                  </h3>
+                  <p className="mt-1 truncate text-sm text-white/80">
+                    {form.artistName || "Artist name"}
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-3 p-4">
+                {(form.description || form.genre) && (
+                  <p className="text-sm leading-relaxed text-ink-500">
+                    {form.description || form.genre}
+                  </p>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-field border border-border bg-ink-50 px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wide text-ink-400">
+                      Access
+                    </p>
+                    <p className="mt-0.5 break-words text-sm font-medium text-ink-800">
+                      {accessLabel}
+                    </p>
+                  </div>
+                  <div className="rounded-field border border-border bg-ink-50 px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wide text-ink-400">
+                      Preview
+                    </p>
+                    <p className="mt-0.5 text-sm font-medium text-ink-800">
+                      {previewLimitLabel}
+                    </p>
+                  </div>
+                </div>
+                <div className="border-t border-border pt-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-400">
+                      Tracks
+                    </p>
+                    <span className="text-[11px] text-ink-400">
+                      {editing
+                        ? `${editing.tracks.length} track${
+                            editing.tracks.length === 1 ? "" : "s"
+                          }`
+                        : "Save first to add tracks"}
+                    </span>
+                  </div>
+                  {editing && editing.tracks.length > 0 ? (
+                    <ol className="space-y-1.5">
+                      {editing.tracks.map((t) => (
+                        <li
+                          key={t.id}
+                          className="flex items-center gap-3 rounded-field bg-ink-50 px-3 py-2 text-sm"
+                        >
+                          <span className="w-4 text-xs text-ink-400">
+                            {t.trackNumber}
+                          </span>
+                          <span className="flex-1 truncate text-ink-800">
+                            {t.title}
+                          </span>
+                          {t.duration != null && (
+                            <span className="text-xs text-ink-400">
+                              {formatTrackDuration(t.duration)}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="rounded-field border border-dashed border-border bg-ink-50/60 px-3 py-2 text-xs text-ink-400">
+                      {editing
+                        ? "No tracks yet. Add audio files from the form."
+                        : "Tracks can be uploaded after the release is saved."}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
             <MediaUrlField
-              label="Cover image"
-              wide
               value={form.coverImage}
               onChange={(url) => setForm((f) => ({ ...f, coverImage: url }))}
+              compact
+              hidePreview
+              hint="Square cover artwork shown on the release page and player."
             />
           </div>
-          <Field label="Artist name" required hint="Shown publicly under the release title.">
-            <TextField
-              value={form.artistName}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, artistName: e.target.value }))
-              }
-              required
-              placeholder="Njenga Ngugi"
-            />
-          </Field>
-          <Field label="Description">
-            <TextArea
-              rows={3}
-              value={form.description}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, description: e.target.value }))
-              }
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Type">
-              <Select
-                value={form.releaseType}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, releaseType: e.target.value }))
-                }
-              >
-                {[
-                  "SINGLE",
-                  "EP",
-                  "ALBUM",
-                  "LIVE_SESSION",
-                  "ACOUSTIC_SESSION",
-                ].map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Status">
-              <Select
-                value={form.publishStatus}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    publishStatus: e.target.value,
-                  }))
-                }
-              >
-                {["DRAFT", "SCHEDULED", "PUBLISHED", "ARCHIVED"].map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          {form.publishStatus === "SCHEDULED" && (
-            <Field
-              label="Publish date & time"
-              required
-              hint="The release goes public automatically once this time passes."
-            >
-              <TextField
-                type="datetime-local"
-                value={form.publishAt}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, publishAt: e.target.value }))
-                }
-                required
-              />
-            </Field>
-          )}
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Release date">
-              <TextField
-                type="date"
-                value={form.releaseDate}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, releaseDate: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Genre">
-              <TextField
-                value={form.genre}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, genre: e.target.value }))
-                }
-                placeholder="Ambient"
-              />
-            </Field>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Access">
-              <Select
-                value={form.accessMode}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, accessMode: e.target.value }))
-                }
-              >
-                {["FREE", "PAID", "MEMBERS_ONLY"].map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {form.accessMode === "PAID" && (
-              <Field label="Price">
-                <CurrencyField
-                  currency={form.currency || storeCurrency}
-                  onCurrencyChange={(c) =>
-                    setForm((f) => ({ ...f, currency: c }))
-                  }
-                  value={form.price}
+
+          {/* Form */}
+          <div className="space-y-5">
+            {releaseDraft.recovered && (
+              <p className="text-xs text-ink-500">
+                Draft recovered — your unfinished work was restored.{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    releaseDraft.discard();
+                    if (editing) openEdit({ ...editing });
+                    else setForm(emptyForm());
+                  }}
+                  className="text-accent-700 underline-offset-2 hover:underline"
+                >
+                  Discard draft
+                </button>
+              </p>
+            )}
+            {formError && (
+              <Alert tone="danger" title="Could not save release">
+                {formError}
+              </Alert>
+            )}
+
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold text-ink-800">
+                Release details
+              </h3>
+              <Field label="Title" required>
+                <TextField
+                  value={form.title}
                   onChange={(e) =>
-                    setForm((f) => ({ ...f, price: e.target.value }))
+                    setForm((f) => ({
+                      ...f,
+                      title: e.target.value,
+                      // Slug tracks the title until the release exists; stored
+                      // slugs are never rewritten on edit.
+                      slug: editing ? f.slug : slugify(e.target.value),
+                    }))
+                  }
+                  required
+                />
+              </Field>
+              <Field
+                label="Artist name"
+                required
+                hint="Shown publicly under the release title."
+              >
+                <TextField
+                  value={form.artistName}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, artistName: e.target.value }))
+                  }
+                  required
+                  placeholder="Njenga Ngugi"
+                />
+              </Field>
+              <Field label="Description">
+                <TextArea
+                  rows={2}
+                  value={form.description}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, description: e.target.value }))
                   }
                 />
               </Field>
-            )}
-          </div>
-          <Field
-            label="Preview play limit"
-            hint="Free preview plays per listener before an unlock is required."
-          >
-            <TextField
-              type="number"
-              min="0"
-              step="1"
-              value={form.paidPlayLimit}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, paidPlayLimit: e.target.value }))
-              }
-            />
-          </Field>
-          {editing && (
-            <div className="border-t border-border pt-3">
-              <SectionHeading>Tracks</SectionHeading>
-              <ul className="space-y-1 text-sm">
-                {editing.tracks.map((t) => (
-                  <li
-                    key={t.id}
-                    className="flex items-center justify-between gap-3"
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Type">
+                  <Select
+                    value={form.releaseType}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, releaseType: e.target.value }))
+                    }
                   >
-                    <span className="text-ink-800">
-                      {t.trackNumber}. {t.title}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="shrink-0 px-2 py-1 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
-                      onClick={() => deleteTrack(t.id)}
-                    >
-                      Remove
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-2 space-y-2">
-                <TextField
-                  aria-label="Track title"
-                  placeholder="Track title (used when uploading a single file)"
-                  value={trackTitle}
-                  onChange={(e) => setTrackTitle(e.target.value)}
-                />
-                <FileDropzone
-                  accept="audio/*,.mp3,.wav,.flac"
-                  multiple
-                  busy={uploading}
-                  onFiles={(files) => void uploadTracks(files)}
-                  onReject={() => setFormError("Only audio files can be added as tracks.")}
+                    {[
+                      "SINGLE",
+                      "EP",
+                      "ALBUM",
+                      "LIVE_SESSION",
+                      "ACOUSTIC_SESSION",
+                    ].map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Status">
+                  <Select
+                    value={form.publishStatus}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        publishStatus: e.target.value,
+                      }))
+                    }
+                  >
+                    {["DRAFT", "SCHEDULED", "PUBLISHED", "ARCHIVED"].map(
+                      (t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      )
+                    )}
+                  </Select>
+                </Field>
+              </div>
+              {form.publishStatus === "SCHEDULED" && (
+                <Field
+                  label="Publish date & time"
+                  required
+                  hint="The release goes public automatically once this time passes."
                 >
-                  <span className="font-medium text-ink-700">
-                    Drag audio files here, or click to upload
-                  </span>
-                  <span className="text-xs text-ink-500">
-                    MP3, WAV or FLAC. Drop several to add them in order.
-                  </span>
-                </FileDropzone>
+                  <TextField
+                    type="datetime-local"
+                    value={form.publishAt}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, publishAt: e.target.value }))
+                    }
+                    required
+                  />
+                </Field>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Release date">
+                  <TextField
+                    type="date"
+                    value={form.releaseDate}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, releaseDate: e.target.value }))
+                    }
+                  />
+                </Field>
+                <Field label="Genre">
+                  <TextField
+                    value={form.genre}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, genre: e.target.value }))
+                    }
+                    placeholder="Ambient"
+                  />
+                </Field>
               </div>
             </div>
-          )}
-          <Field label="Artist notes (public liner notes)">
-            <TextArea
-              rows={3}
-              value={form.artistNotes}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, artistNotes: e.target.value }))
-              }
-            />
-          </Field>
-          <Field label="Studio notes (members/owners only)">
-            <TextArea
-              rows={3}
-              value={form.studioNotes}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, studioNotes: e.target.value }))
-              }
-            />
-          </Field>
+
+            <div className="space-y-4 border-t border-border pt-5">
+              <h3 className="text-sm font-semibold text-ink-800">
+                Access &amp; pricing
+              </h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Access">
+                  <Select
+                    value={form.accessMode}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, accessMode: e.target.value }))
+                    }
+                  >
+                    {["FREE", "PAID", "MEMBERS_ONLY"].map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                {form.accessMode === "PAID" && (
+                  <Field label="Price">
+                    <CurrencyField
+                      currency={form.currency || storeCurrency}
+                      onCurrencyChange={(c) =>
+                        setForm((f) => ({ ...f, currency: c }))
+                      }
+                      value={form.price}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, price: e.target.value }))
+                      }
+                    />
+                  </Field>
+                )}
+              </div>
+              <Field
+                label="Preview play limit"
+                hint="Free preview plays per listener before an unlock is required."
+              >
+                <TextField
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={form.paidPlayLimit}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, paidPlayLimit: e.target.value }))
+                  }
+                />
+              </Field>
+            </div>
+
+            <div className="space-y-3 border-t border-border pt-5">
+              <div>
+                <h3 className="text-sm font-semibold text-ink-800">Tracks</h3>
+                {!editing && (
+                  <p className="mt-0.5 text-xs text-ink-500">
+                    Save the release first, then upload its audio files here.
+                  </p>
+                )}
+              </div>
+              {editing && (
+                <>
+                  {editing.tracks.length === 0 ? (
+                    <p className="rounded-field border border-dashed border-border bg-ink-50/60 px-3 py-2 text-xs text-ink-400">
+                      No tracks yet.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {editing.tracks.map((t) => (
+                        <li
+                          key={t.id}
+                          className="flex items-center justify-between gap-3 rounded-field border border-border px-3 py-2 text-sm"
+                        >
+                          <span className="min-w-0 truncate text-ink-800">
+                            <span className="mr-2 text-xs text-ink-400">
+                              {t.trackNumber}
+                            </span>
+                            {t.title}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-3">
+                            {t.duration != null && (
+                              <span className="text-xs text-ink-400">
+                                {formatTrackDuration(t.duration)}
+                              </span>
+                            )}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="shrink-0 px-2 py-1 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
+                              onClick={() => deleteTrack(t.id)}
+                            >
+                              Remove
+                            </Button>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="space-y-2">
+                    <TextField
+                      aria-label="Track title"
+                      placeholder="Track title (used when uploading a single file)"
+                      value={trackTitle}
+                      onChange={(e) => setTrackTitle(e.target.value)}
+                    />
+                    <FileDropzone
+                      accept="audio/*,.mp3,.wav,.flac"
+                      multiple
+                      busy={uploading}
+                      onFiles={(files) => void uploadTracks(files)}
+                      onReject={() =>
+                        setFormError(
+                          "Only audio files can be added as tracks."
+                        )
+                      }
+                    >
+                      <span className="font-medium text-ink-700">
+                        Drag audio files here, or click to upload
+                      </span>
+                      <span className="text-xs text-ink-500">
+                        MP3, WAV or FLAC. Drop several to add them in order.
+                      </span>
+                    </FileDropzone>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="space-y-4 border-t border-border pt-5">
+              <h3 className="text-sm font-semibold text-ink-800">
+                Liner notes
+              </h3>
+              <Field label="Artist notes (public liner notes)">
+                <TextArea
+                  rows={2}
+                  value={form.artistNotes}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, artistNotes: e.target.value }))
+                  }
+                />
+              </Field>
+              <Field
+                label="Studio notes (members/owners only)"
+                hint="Only visible to members and owners."
+              >
+                <TextArea
+                  rows={2}
+                  value={form.studioNotes}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, studioNotes: e.target.value }))
+                  }
+                />
+              </Field>
+            </div>
+          </div>
         </div>
       </Modal>
     </DashboardLayout>

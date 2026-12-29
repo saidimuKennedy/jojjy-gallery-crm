@@ -8,6 +8,7 @@ import {
   Modal,
   PageHeader,
   SectionHeading,
+  Select,
   StatusBadge,
   Table,
   Td,
@@ -303,6 +304,26 @@ const MediaBlogManagement = () => {
     }
   };
 
+  const previewCoverUrl =
+    formData.thumbnailUrl ||
+    formData.mediaFiles.find(
+      (mf) => mf.type === MediaFileType.IMAGE && mf.url
+    )?.url ||
+    "";
+  const previewDateLabel = editingEntry?.publishedAt
+    ? new Date(editingEntry.publishedAt).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : formData.published
+      ? new Date().toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        })
+      : "Draft preview";
+
   if (isLoading) return <LoadingState label="Loading media & blog…" />;
   if (error) return <ErrorState message={error.message} />;
 
@@ -399,7 +420,7 @@ const MediaBlogManagement = () => {
         }
         onClose={closeModal}
         editor
-        wide
+        extraWide
         footer={
           <>
             {submitError && (
@@ -473,154 +494,279 @@ const MediaBlogManagement = () => {
           </p>
         )}
 
-              <form id="mediablog-form" onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="title" className="block text-sm font-medium text-black mb-2">
-                      Title
-                    </label>
-                    <input
-                      type="text"
-                      id="title"
-                      name="title"
-                      value={formData.title}
-                      onChange={handleChange}
-                      required
-                      className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="type" className="block text-sm font-medium text-black mb-2">
-                      Entry Type
-                    </label>
-                    <select
-                      id="type"
-                      name="type"
-                      value={formData.type}
-                      onChange={handleChange}
-                      required
-                      className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500 bg-white"
-                    >
-                      {Object.values(MediaBlogEntryType).map((type) => (
-                        <option key={type} value={type}>
-                          {type.replace(/_/g, " ")}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3 border border-border px-3 py-3">
-                  <input
-                    type="checkbox"
-                    id="published"
-                    name="published"
-                    checked={formData.published}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        published: e.target.checked,
-                      }))
-                    }
-                    className="mt-1"
-                  />
-                  <label htmlFor="published" className="text-sm text-black">
-                    <span className="font-medium">Published</span>
-                    <span className="block text-ink-500">
-                      Uncheck to keep this entry as a private draft — drafts
-                      never appear on the public site, homepage, or sitemap.
-                    </span>
-                  </label>
-                </div>
-                <div>
-                  <label htmlFor="shortDesc" className="block text-sm font-medium text-black mb-2">
-                    Short Description
-                  </label>                  <textarea
-                    id="shortDesc"
-                    name="shortDesc"
-                    value={formData.shortDesc}
-                    onChange={handleChange}
-                    rows={2}
-                    className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500"
-                  ></textarea>
-                </div>
-                {formData.type === MediaBlogEntryType.EXTERNAL_LINK && (
-                  <div>
-                    <label htmlFor="externalLink" className="block text-sm font-medium text-black mb-2">
-                      External Link URL
-                    </label>
-                    <input
-                      type="url"
-                      id="externalLink"
-                      name="externalLink"
-                      value={formData.externalLink}
-                      onChange={handleChange}
-                      className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500"
-                      placeholder="https://example.com/blog-post"
-                    />
-                  </div>
-                )}
-                 {(formData.type === MediaBlogEntryType.VIDEO || formData.type === MediaBlogEntryType.AUDIO) && (
-                  <>
-                    <div>
-                      <MediaUrlField
-                        label="Thumbnail (for video/audio cover)"
-                        value={formData.thumbnailUrl}
-                        onChange={(url) =>
-                          setFormData((prev) => ({ ...prev, thumbnailUrl: url }))
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="duration" className="block text-sm font-medium text-black mb-2">
-                        Duration (e.g., 05:30)
-                      </label>
-                      <input
-                        type="text"
-                        id="duration"
-                        name="duration"
-                        value={formData.duration}
-                        onChange={handleChange}
-                        className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500"
-                        placeholder="HH:MM:SS or MM:SS"
-                      />
-                    </div>
-                  </>
-                )}
-                {formData.type === MediaBlogEntryType.BLOG_POST && (
-                  <div>
-                    <label htmlFor="content" className="block text-sm font-medium text-black mb-2">
-                      Blog Content
-                    </label>
-                    <textarea
-                      id="content"
-                      name="content"
-                      value={formData.content}
-                      onChange={handleChange}
-                      rows={8}
-                      className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500"
-                    ></textarea>
-                  </div>
-                )}
+        <form
+          id="mediablog-form"
+          onSubmit={handleSubmit}
+          className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start"
+        >
+          {/* Public card preview + cover controls */}
+          <div className="space-y-3 lg:sticky lg:top-0 lg:self-start">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[0.8rem] font-medium text-ink-700">
+                Public card preview
+              </span>
+              <StatusBadge tone={formData.published ? "success" : "neutral"}>
+                {formData.published ? "Published" : "Draft"}
+              </StatusBadge>
+            </div>
 
-                <h4 className="text-xl font-bold mt-6 mb-3 text-ink-800">Associated Media Files</h4>
-                {formData.mediaFiles.length === 0 && (
-                  <p className="text-ink-500">No media files added yet.</p>
+            <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+              <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
+                <span className="font-mono text-[11px] text-ink-400">
+                  jojjy.gallery/updates
+                </span>
+                <span className="text-[11px] text-ink-400">Live preview</span>
+              </div>
+              <div className="space-y-3 p-4">
+                {previewCoverUrl ? (
+                  <div className="relative aspect-[3/1] overflow-hidden rounded-field bg-ink-100">
+                    <img
+                      src={previewCoverUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex aspect-[3/1] items-center justify-center rounded-field border border-dashed border-ink-200 bg-ink-50 text-xs text-ink-400">
+                    Add a cover thumbnail to preview the card
+                  </div>
                 )}
-                <div className="space-y-4">
-                  {formData.mediaFiles.map((mediaFile, index) => (
-                    <div key={mediaFile.id || `new-${index}`} className="border p-4 rounded-field bg-ink-50 relative">
-                      <button
-                        type="button"
-                        onClick={() => removeMediaFile(index)}
-                        aria-label="Remove media"
-                        className="absolute top-2 right-2 text-red-500 hover:text-red-700"
+                <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-500">
+                  {previewDateLabel}
+                </p>
+                <h3 className="break-words text-2xl font-semibold leading-tight tracking-tight text-ink-900">
+                  {formData.title || "Untitled entry"}
+                </h3>
+                <p className="line-clamp-3 text-sm leading-relaxed text-ink-600">
+                  {formData.shortDesc ||
+                    (formData.type === MediaBlogEntryType.BLOG_POST
+                      ? formData.content
+                      : "") ||
+                    "Short description appears here on the public updates page."}
+                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="bg-ink-100 px-2.5 py-1 text-[10px] uppercase tracking-[0.1em] text-ink-600">
+                    {formData.type.replace(/_/g, " ")}
+                  </span>
+                  <span className="text-ink-900">→</span>
+                </div>
+              </div>
+            </div>
+
+            <MediaUrlField
+              value={formData.thumbnailUrl}
+              onChange={(url) =>
+                setFormData((prev) => ({ ...prev, thumbnailUrl: url }))
+              }
+              compact
+              hidePreview
+              hint="JPEG, PNG, WebP or GIF, max 10MB. Used as the card cover for video and audio entries."
+            />
+
+            <div className="rounded-field border border-border bg-ink-50/60 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-ink-700">
+                  Media attached · {formData.mediaFiles.length}
+                </p>
+                <span className="text-[11px] text-ink-400">
+                  Shown in entry gallery
+                </span>
+              </div>
+              {formData.mediaFiles.length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {formData.mediaFiles.slice(0, 5).map((mf, index) =>
+                    mf.type === MediaFileType.IMAGE && mf.url ? (
+                      <div
+                        key={mf.id || `preview-${index}`}
+                        className="h-12 w-16 overflow-hidden rounded-field border border-border bg-surface"
                       >
-                        <X className="w-5 h-5" />
-                      </button>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
+                        <img
+                          src={mf.url}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        key={mf.id || `preview-${index}`}
+                        className="flex h-12 w-16 flex-col items-center justify-center rounded-field border border-border bg-surface text-ink-400"
+                      >
+                        <span className="text-[9px] font-medium uppercase tracking-wide">
+                          {mf.type}
+                        </span>
+                      </div>
+                    )
+                  )}
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-ink-400">
+                  No media files attached yet.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Form */}
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+              <Field label="Title" required>
+                <TextField
+                  id="title"
+                  name="title"
+                  value={formData.title}
+                  onChange={handleChange}
+                  required
+                />
+              </Field>
+              <Field label="Entry type">
+                <Select
+                  id="type"
+                  name="type"
+                  value={formData.type}
+                  onChange={handleChange}
+                  required
+                >
+                  {Object.values(MediaBlogEntryType).map((type) => (
+                    <option key={type} value={type}>
+                      {type.replace(/_/g, " ")}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-field border border-border bg-ink-50 px-3.5 py-3">
+              <input
+                type="checkbox"
+                id="published"
+                name="published"
+                checked={formData.published}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    published: e.target.checked,
+                  }))
+                }
+                className="mt-0.5 h-4 w-4 rounded border-border accent-accent-600"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-ink-800">
+                    Published
+                  </span>
+                  <StatusBadge tone={formData.published ? "success" : "neutral"}>
+                    {formData.published ? "Live" : "Draft"}
+                  </StatusBadge>
+                </span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-ink-500">
+                  Visible on the public updates page. Uncheck to keep this entry
+                  as a private draft — drafts never appear on the public site,
+                  homepage, or sitemap.
+                </span>
+              </span>
+            </label>
+
+            <Field label="Short description">
+              <TextArea
+                id="shortDesc"
+                name="shortDesc"
+                value={formData.shortDesc}
+                onChange={handleChange}
+                rows={2}
+              />
+            </Field>
+
+            {formData.type === MediaBlogEntryType.EXTERNAL_LINK && (
+              <Field label="External link URL">
+                <TextField
+                  type="url"
+                  id="externalLink"
+                  name="externalLink"
+                  value={formData.externalLink}
+                  onChange={handleChange}
+                  placeholder="https://example.com/blog-post"
+                />
+              </Field>
+            )}
+
+            {(formData.type === MediaBlogEntryType.VIDEO ||
+              formData.type === MediaBlogEntryType.AUDIO) && (
+              <Field label="Duration (e.g., 05:30)">
+                <TextField
+                  type="text"
+                  id="duration"
+                  name="duration"
+                  value={formData.duration}
+                  onChange={handleChange}
+                  placeholder="HH:MM:SS or MM:SS"
+                />
+              </Field>
+            )}
+
+            {formData.type === MediaBlogEntryType.BLOG_POST && (
+              <Field
+                label="Blog content"
+                hint="Main article body shown when readers open the post."
+              >
+                <TextArea
+                  id="content"
+                  name="content"
+                  value={formData.content}
+                  onChange={handleChange}
+                  rows={6}
+                />
+              </Field>
+            )}
+
+            <div className="space-y-3 border-t border-border pt-5">
+              <SectionHeading
+                className="mb-0"
+                action={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="px-3 py-1.5 text-xs"
+                    onClick={addMediaFile}
+                  >
+                    <Plus size={14} /> Add media file
+                  </Button>
+                }
+              >
+                Associated media files
+              </SectionHeading>
+              {formData.mediaFiles.length === 0 ? (
+                <div className="rounded-field border border-dashed border-border bg-ink-50/60 px-4 py-3 text-xs text-ink-500">
+                  No media files added yet.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {formData.mediaFiles.map((mediaFile, index) => (
+                    <div
+                      key={mediaFile.id || `new-${index}`}
+                      className="rounded-field border border-border bg-surface p-3"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-ink-100 text-[10px] font-medium text-ink-600">
+                          {index + 1}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <StatusBadge tone="neutral">
+                            {mediaFile.type}
+                          </StatusBadge>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            aria-label="Remove media"
+                            className="px-1.5 py-1 text-ink-400 hover:bg-red-50 hover:text-red-600"
+                            onClick={() => removeMediaFile(index)}
+                          >
+                            <X size={15} />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="space-y-3">
                         <MediaUrlField
-                          label="File URL"
+                          label="File"
                           value={mediaFile.url}
                           onChange={(url) =>
                             setFormData((prev) => {
@@ -633,83 +779,73 @@ const MediaBlogManagement = () => {
                             })
                           }
                         />
-                      </div>
-                        <div>
-                          <label htmlFor={`media-type-${index}`} className="block text-sm font-medium text-black mb-2">
-                            File Type
-                          </label>
-                          <select
-                            id={`media-type-${index}`}
-                            name="type"
-                            value={mediaFile.type}
-                            onChange={(e) => handleMediaFileChange(index, e)}
-                            required
-                            className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500 bg-white"
-                          >
-                            {Object.values(MediaFileType).map((type) => (
-                              <option key={type} value={type}>
-                                {type.replace(/_/g, " ")}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Field label="File type">
+                            <Select
+                              id={`media-type-${index}`}
+                              name="type"
+                              value={mediaFile.type}
+                              onChange={(e) =>
+                                handleMediaFileChange(index, e)
+                              }
+                              required
+                            >
+                              {Object.values(MediaFileType).map((type) => (
+                                <option key={type} value={type}>
+                                  {type.replace(/_/g, " ")}
+                                </option>
+                              ))}
+                            </Select>
+                          </Field>
+                          <Field label="Order">
+                            <TextField
+                              type="number"
+                              id={`media-order-${index}`}
+                              name="order"
+                              value={mediaFile.order}
+                              onChange={(e) =>
+                                handleMediaFileChange(index, e)
+                              }
+                              required
+                            />
+                          </Field>
                         </div>
-                        <div className="col-span-2">
-                          <label htmlFor={`media-description-${index}`} className="block text-sm font-medium text-black mb-2">
-                            Description
-                          </label>
-                          <textarea
+                        <Field label="Description">
+                          <TextArea
                             id={`media-description-${index}`}
                             name="description"
                             value={mediaFile.description}
-                            onChange={(e) => handleMediaFileChange(index, e)}
+                            onChange={(e) =>
+                              handleMediaFileChange(index, e)
+                            }
                             rows={2}
-                            className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500"
-                          ></textarea>
-                        </div>
-                        {(mediaFile.type === MediaFileType.VIDEO || mediaFile.type === MediaFileType.AUDIO) && (
-                          <div className="col-span-2">
-                            <MediaUrlField
-                              label="File thumbnail"
-                              value={mediaFile.thumbnailUrl || ""}
-                              onChange={(url) =>
-                                setFormData((prev) => {
-                                  const newMediaFiles = [...prev.mediaFiles];
-                                  newMediaFiles[index] = {
-                                    ...newMediaFiles[index],
-                                    thumbnailUrl: url,
-                                  };
-                                  return { ...prev, mediaFiles: newMediaFiles };
-                                })
-                              }
-                            />
-                          </div>
-                        )}
-                        <div>
-                          <label htmlFor={`media-order-${index}`} className="block text-sm font-medium text-black mb-2">
-                            Order
-                          </label>
-                          <input
-                            type="number"
-                            id={`media-order-${index}`}
-                            name="order"
-                            value={mediaFile.order}
-                            onChange={(e) => handleMediaFileChange(index, e)}
-                            required
-                            className="w-full border border-border px-3 py-2 text-black focus:outline-none focus:border-accent-500"
                           />
-                        </div>
+                        </Field>
+                        {(mediaFile.type === MediaFileType.VIDEO ||
+                          mediaFile.type === MediaFileType.AUDIO) && (
+                          <MediaUrlField
+                            label="File thumbnail"
+                            value={mediaFile.thumbnailUrl || ""}
+                            onChange={(url) =>
+                              setFormData((prev) => {
+                                const newMediaFiles = [...prev.mediaFiles];
+                                newMediaFiles[index] = {
+                                  ...newMediaFiles[index],
+                                  thumbnailUrl: url,
+                                };
+                                return { ...prev, mediaFiles: newMediaFiles };
+                              })
+                            }
+                          />
+                        )}
                       </div>
                     </div>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={addMediaFile}
-                  className="mt-4 bg-ink-100 text-ink-800 px-4 py-2 rounded-field hover:bg-ink-200 transition-colors flex items-center"
-                >
-                  <Plus className="w-4 h-4 mr-2" /> Add Media File
-                </button>
-              </form>
+              )}
+            </div>
+          </div>
+        </form>
       </Modal>
     </div>
   );

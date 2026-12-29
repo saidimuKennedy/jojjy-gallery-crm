@@ -10,6 +10,7 @@ import { useStoreCurrency } from "@/hooks/useStoreCurrency";
 import { buildSku } from "@/lib/product-sku";
 import {
   Button,
+  Chip,
   CurrencyField,
   EmptyState,
   ErrorState,
@@ -17,7 +18,7 @@ import {
   LoadingState,
   Modal,
   PageHeader,
-  SectionHeading,
+  StatusBadge,
   Table,
   Td,
   TextArea,
@@ -404,6 +405,29 @@ export default function MerchPage() {
     mutate();
   };
 
+  const activeVariants = form.variants.filter(
+    (v) =>
+      v.sku.trim() ||
+      v.size.trim() ||
+      v.color.trim() ||
+      v.price.trim() !== ""
+  );
+  const previewPrice =
+    activeVariants
+      .map((v) => parseFloat(v.price))
+      .filter((price) => Number.isFinite(price))[0] ?? null;
+  const previewStock = activeVariants.reduce((sum, v) => {
+    const stock = Number(v.stock);
+    return sum + (Number.isFinite(stock) && stock > 0 ? stock : 0);
+  }, 0);
+  const previewOptions = Array.from(
+    new Set(
+      activeVariants
+        .flatMap((v) => [v.size.trim(), v.color.trim()])
+        .filter(Boolean)
+    )
+  );
+
   return (
     <DashboardLayout>
       <Head>
@@ -487,42 +511,132 @@ export default function MerchPage() {
         }
         onClose={close}
         editor
-        wide
+        extraWide
         footer={
           <>
-            <Button variant="secondary" onClick={close}>
+            {merchDraft.savedAt && (
+              <span className="mr-auto text-xs text-ink-400">
+                Draft saved locally
+              </span>
+            )}
+            <Button variant="secondary" onClick={close} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" form="product-form" disabled={saving}>
-              {saving ? "Saving…" : editing ? "Update" : "Create"}
+              {saving
+                ? "Saving…"
+                : editing
+                  ? "Update product"
+                  : "Create product"}
             </Button>
           </>
         }
       >
-        <form id="product-form" onSubmit={submit} className="space-y-5">
-          {merchDraft.recovered && (
-            <p className="text-xs text-ink-500">
-              Draft recovered — your unfinished work was restored.{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  merchDraft.discard();
-                  setFieldErrors(emptyFieldErrors());
-                  if (editing) openEdit({ ...editing });
-                  else setForm(emptyForm());
-                }}
-                className="text-accent-700 underline-offset-2 hover:underline"
-              >
-                Discard draft
-              </button>
-            </p>
-          )}
-          {formError && <ErrorBanner message={formError} />}
+        <form
+          id="product-form"
+          onSubmit={submit}
+          className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start"
+        >
+          {/* Shop preview + image controls */}
+          <div className="space-y-3 lg:sticky lg:top-0 lg:self-start">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[0.8rem] font-medium text-ink-700">
+                Shop preview
+              </span>
+              <StatusBadge tone={form.isAvailable ? "success" : "neutral"}>
+                {form.isAvailable ? "Available in shop" : "Hidden from shop"}
+              </StatusBadge>
+            </div>
 
-          <div>
-            <SectionHeading>Product</SectionHeading>
-            <div className="grid gap-4 md:grid-cols-5">
-              <div className="md:col-span-3">
+            <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+              {form.imageUrl ? (
+                <div className="relative aspect-[4/3] overflow-hidden bg-ink-100">
+                  <img
+                    src={form.imageUrl}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                  {form.category.trim() && (
+                    <span className="absolute left-3 top-3 rounded-full border border-white/40 bg-ink-950/50 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+                      {form.category.trim()}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="flex aspect-[4/3] items-center justify-center border-b border-dashed border-ink-200 bg-ink-50 px-4 text-center text-xs text-ink-400">
+                  Add a product image to preview it in the shop
+                </div>
+              )}
+              <div className="space-y-2 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="break-words text-xl font-semibold leading-tight tracking-tight text-ink-900">
+                    {form.name || "Untitled product"}
+                  </h3>
+                  {previewPrice !== null && (
+                    <p className="shrink-0 text-sm font-semibold text-ink-900">
+                      {storeCurrency}{" "}
+                      {previewPrice.toLocaleString(undefined, {
+                        maximumFractionDigits: 2,
+                      })}
+                    </p>
+                  )}
+                </div>
+                <p className="line-clamp-2 text-sm leading-relaxed text-ink-500">
+                  {form.description ||
+                    "Product description appears here on the shop listing."}
+                </p>
+                {previewOptions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {previewOptions.slice(0, 8).map((option) => (
+                      <Chip key={option}>{option}</Chip>
+                    ))}
+                  </div>
+                )}
+                <div className="flex items-center justify-between border-t border-border pt-2 text-xs text-ink-400">
+                  <span>
+                    {activeVariants.length} variant
+                    {activeVariants.length === 1 ? "" : "s"} · {previewStock} in
+                    stock
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <MediaUrlField
+              value={form.imageUrl}
+              onChange={(url) => setForm((p) => ({ ...p, imageUrl: url }))}
+              compact
+              hidePreview
+              hint="JPEG, PNG, WebP or GIF, max 10MB. Shown as the product image in the shop."
+            />
+          </div>
+
+          {/* Form */}
+          <div className="space-y-5">
+            {merchDraft.recovered && (
+              <p className="text-xs text-ink-500">
+                Draft recovered — your unfinished work was restored.{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    merchDraft.discard();
+                    setFieldErrors(emptyFieldErrors());
+                    if (editing) openEdit({ ...editing });
+                    else setForm(emptyForm());
+                  }}
+                  className="text-accent-700 underline-offset-2 hover:underline"
+                >
+                  Discard draft
+                </button>
+              </p>
+            )}
+            {formError && <ErrorBanner message={formError} />}
+
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold text-ink-800">
+                Product details
+              </h3>
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
                 <Field label="Name" required error={fieldErrors.name}>
                   <TextField
                     value={form.name}
@@ -530,28 +644,16 @@ export default function MerchPage() {
                     aria-label="Product name"
                   />
                 </Field>
+                <Field label="Category">
+                  <TextField
+                    value={form.category}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, category: e.target.value }))
+                    }
+                    placeholder="e.g. Hoodies, Prints"
+                  />
+                </Field>
               </div>
-              <div className="md:col-span-2">
-                <MediaUrlField
-                  label="Image"
-                  wide
-                  value={form.imageUrl}
-                  onChange={(url) => setForm((p) => ({ ...p, imageUrl: url }))}
-                />
-              </div>
-            </div>
-            <div className="mt-4">
-              <Field label="Category">
-                <TextField
-                  value={form.category}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, category: e.target.value }))
-                  }
-                  placeholder="e.g. Hoodies, Prints"
-                />
-              </Field>
-            </div>
-            <div className="mt-4">
               <Field label="Description">
                 <TextArea
                   rows={3}
@@ -562,141 +664,149 @@ export default function MerchPage() {
                 />
               </Field>
             </div>
-          </div>
 
-          <div>
-            <SectionHeading
-              action={
+            <div className="space-y-3 border-t border-border pt-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-ink-800">
+                    Variants
+                  </h3>
+                  <p className="mt-0.5 text-xs text-ink-500">
+                    Each size/color combination has its own price and stock.
+                    SKUs are generated automatically.
+                  </p>
+                </div>
                 <Button
-                  variant="ghost"
-                  className="px-2 py-1 text-xs"
+                  type="button"
+                  variant="secondary"
+                  className="shrink-0 px-3 py-1.5 text-xs"
                   onClick={addVariant}
                 >
                   + Add variant
                 </Button>
-              }
-            >
-              Variants
-            </SectionHeading>
-            <p className="mb-3 text-xs text-ink-500">
-              Each size/color combination has its own price and stock. SKUs
-              are generated automatically.
-            </p>
-            <div className="space-y-3">
-              {form.variants.map((v, i) => {
-                const rowError = fieldErrors.variants[i] || {};
-                const summary = [v.color.trim(), v.size.trim()]
-                  .filter(Boolean)
-                  .join(" / ");
-                return (
-                  <div
-                    key={i}
-                    className="rounded-field border border-border p-3"
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-ink-800">
-                        Variant {i + 1}
-                        {summary ? ` — ${summary}` : ""}
-                      </p>
-                      {form.variants.length > 1 && (
-                        <Button
-                          variant="ghost"
-                          className="shrink-0 px-2 text-xs"
-                          aria-label={`Remove variant ${i + 1}`}
-                          onClick={() => removeVariant(i)}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-4">
-                      <Field error={rowError.size}>
-                        <TextField
-                          placeholder="Size"
-                          aria-label={`Variant ${i + 1} size`}
-                          value={v.size}
-                          onChange={(e) =>
-                            updateVariant(i, "size", e.target.value)
-                          }
-                        />
-                      </Field>
-                      <Field error={rowError.color}>
-                        <TextField
-                          placeholder="Color"
-                          aria-label={`Variant ${i + 1} color`}
-                          value={v.color}
-                          onChange={(e) =>
-                            updateVariant(i, "color", e.target.value)
-                          }
-                        />
-                      </Field>
-                      <Field error={rowError.price}>
-                        <CurrencyField
-                          currency={storeCurrency}
-                          placeholder="Price"
-                          aria-label={`Variant ${i + 1} price`}
-                          value={v.price}
-                          onChange={(e) =>
-                            updateVariant(i, "price", e.target.value)
-                          }
-                        />
-                      </Field>
-                      <Field error={rowError.stock}>
-                        <TextField
-                          type="number"
-                          min="0"
-                          step="1"
-                          placeholder="Stock"
-                          aria-label={`Variant ${i + 1} stock`}
-                          value={v.stock}
-                          onChange={(e) =>
-                            updateVariant(i, "stock", e.target.value)
-                          }
-                        />
-                      </Field>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            {form.variants.length > 0 && (
-              <Button
-                variant="ghost"
-                className="mt-2 px-2 py-1 text-xs"
-                onClick={addVariant}
-              >
-                + Add another size/color
-              </Button>
-            )}
-          </div>
+              </div>
 
-          <div>
-            <SectionHeading>Shop availability</SectionHeading>
-            <label className="flex items-start gap-3">
-              <input
-                type="checkbox"
-                checked={form.isAvailable}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, isAvailable: e.target.checked }))
-                }
-                className="mt-1"
-              />
-              <span className="text-sm">
-                <span className="font-medium text-ink-800">
-                  Available in shop
+              <div className="space-y-3">
+                {form.variants.map((v, i) => {
+                  const rowError = fieldErrors.variants[i] || {};
+                  const summary = [v.color.trim(), v.size.trim()]
+                    .filter(Boolean)
+                    .join(" / ");
+                  return (
+                    <div
+                      key={i}
+                      className="rounded-field border border-border p-3"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <p className="text-sm font-medium text-ink-800">
+                          Variant {i + 1}
+                          {summary ? ` — ${summary}` : ""}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          {v.sku && (
+                            <span className="font-mono text-[10px] text-ink-400">
+                              {v.sku}
+                            </span>
+                          )}
+                          {form.variants.length > 1 && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="shrink-0 px-2 py-1 text-xs"
+                              aria-label={`Remove variant ${i + 1}`}
+                              onClick={() => removeVariant(i)}
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <Field label="Size" error={rowError.size}>
+                          <TextField
+                            placeholder="S"
+                            aria-label={`Variant ${i + 1} size`}
+                            value={v.size}
+                            onChange={(e) =>
+                              updateVariant(i, "size", e.target.value)
+                            }
+                          />
+                        </Field>
+                        <Field label="Color" error={rowError.color}>
+                          <TextField
+                            placeholder="Black"
+                            aria-label={`Variant ${i + 1} color`}
+                            value={v.color}
+                            onChange={(e) =>
+                              updateVariant(i, "color", e.target.value)
+                            }
+                          />
+                        </Field>
+                        <Field label="Price" error={rowError.price}>
+                          <CurrencyField
+                            currency={storeCurrency}
+                            placeholder="0"
+                            aria-label={`Variant ${i + 1} price`}
+                            value={v.price}
+                            onChange={(e) =>
+                              updateVariant(i, "price", e.target.value)
+                            }
+                          />
+                        </Field>
+                        <Field label="Stock" error={rowError.stock}>
+                          <TextField
+                            type="number"
+                            min="0"
+                            step="1"
+                            placeholder="0"
+                            aria-label={`Variant ${i + 1} stock`}
+                            value={v.stock}
+                            onChange={(e) =>
+                              updateVariant(i, "stock", e.target.value)
+                            }
+                          />
+                        </Field>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {form.variants.length > 0 && (
+                <button
+                  type="button"
+                  onClick={addVariant}
+                  className="text-xs font-medium text-accent-700 hover:underline"
+                >
+                  + Add another size/color
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3 border-t border-border pt-5">
+              <h3 className="text-sm font-semibold text-ink-800">
+                Shop availability
+              </h3>
+              <label className="flex cursor-pointer items-start gap-3 rounded-field border border-border bg-ink-50 px-3.5 py-3">
+                <input
+                  type="checkbox"
+                  checked={form.isAvailable}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, isAvailable: e.target.checked }))
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-accent-600"
+                />
+                <span className="min-w-0 flex-1 text-sm">
+                  <span className="font-medium text-ink-800">
+                    Available in shop
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-ink-500">
+                    Uncheck to hide this product from the public shop without
+                    deleting it.
+                  </span>
                 </span>
-                <span className="block text-ink-500">
-                  Uncheck to hide this product from the public shop without
-                  deleting it.
-                </span>
-              </span>
-            </label>
+              </label>
+            </div>
           </div>
-          {merchDraft.savedAt && (
-            <p className="text-right text-[11px] text-ink-400">
-              Draft saved locally
-            </p>
-          )}
         </form>
       </Modal>
     </DashboardLayout>

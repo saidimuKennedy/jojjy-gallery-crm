@@ -442,7 +442,7 @@ export default function StaffPage({
         description="Pick exactly what this role can do, grouped by module."
         onClose={() => setRoleModal(null)}
         editor
-        wide
+        extraWide
         footer={
           <>
             <Button variant="secondary" onClick={() => setRoleModal(null)}>
@@ -458,71 +458,192 @@ export default function StaffPage({
           </>
         }
       >
-        <form id="role-form" onSubmit={saveRole} className="space-y-4">
-          {roleError && (
-            <p role="alert" className="text-sm text-red-600">
-              {roleError}
-            </p>
-          )}
-          <Field label="Name" required>
-            <TextField
-              value={roleName}
-              onChange={(e) => setRoleName(e.target.value)}
-              required
-              placeholder="e.g. Box Office"
-            />
-          </Field>
-          <Field label="Description">
-            <TextField
-              value={roleDesc}
-              onChange={(e) => setRoleDesc(e.target.value)}
-              placeholder="What is this role for?"
-            />
-          </Field>
-          <div>
-            <p className="mb-2 block text-[0.8rem] font-medium text-ink-700">
-              Permissions · {roleKeys.length} selected
-            </p>
-            {catalog.length === 0 ? (
-              <p className="text-sm text-ink-500">
-                Loading permission catalog…
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {groupCatalog(catalog).map((group) => (
-                  <div key={group.module}>
-                    <p className="mb-1.5 text-xs font-medium capitalize text-ink-500">
-                      {group.module}
-                    </p>
-                    <div className="space-y-1">
-                      {group.items.map((item) => (
-                        <label
-                          key={item.key}
-                          className="flex cursor-pointer items-start gap-3 rounded-field border border-border px-3 py-2 transition-colors hover:border-ink-300"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={roleKeys.includes(item.key)}
-                            onChange={() => toggleRoleKey(item.key)}
-                            className="mt-1"
-                          />
-                          <span className="text-sm">
-                            <span className="font-mono text-[13px] text-ink-800">
-                              {item.action}
-                            </span>
-                            {item.description && (
-                              <span className="block text-xs text-ink-500">
-                                {item.description}
-                              </span>
-                            )}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+        <form
+          id="role-form"
+          onSubmit={saveRole}
+          className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start"
+        >
+          {/* Role summary preview */}
+          <div className="space-y-3 lg:sticky lg:top-0 lg:self-start">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[0.8rem] font-medium text-ink-700">
+                Role summary
+              </span>
+              <Chip tone="info">
+                {roleKeys.length} permission
+                {roleKeys.length === 1 ? "" : "s"}
+              </Chip>
+            </div>
+
+            <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+              <div className="flex items-center gap-3 border-b border-border bg-ink-50 px-4 py-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-accent-100 bg-accent-50 text-accent-700">
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <h3 className="truncate text-base font-semibold tracking-tight text-ink-900">
+                    {roleName || "Untitled role"}
+                  </h3>
+                  <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-500">
+                    {roleDesc ||
+                      "Add a short description so staff know what this role is for."}
+                  </p>
+                </div>
               </div>
+              <div className="space-y-3 p-4">
+                {roleKeys.length === 0 ? (
+                  <p className="rounded-field border border-dashed border-border bg-ink-50/60 px-3 py-2 text-xs text-ink-400">
+                    No permissions selected yet. This role will not be able to
+                    access any module.
+                  </p>
+                ) : (
+                  groupPermissionKeys(roleKeys).map((group, index) => (
+                    <div
+                      key={group.module}
+                      className={
+                        index === 0
+                          ? "space-y-2"
+                          : "space-y-2 border-t border-border pt-3"
+                      }
+                    >
+                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-400">
+                        {group.module}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {group.actions.map((action) => (
+                          <Chip key={action} tone="info">
+                            <span className="font-mono">
+                              {group.module}:{action}
+                            </span>
+                          </Chip>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-field border border-border bg-ink-50/60 px-3.5 py-3">
+              <p className="text-xs font-medium text-ink-700">
+                What this role can do
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-500">
+                {roleKeys.length === 0
+                  ? "No modules are unlocked yet. Select permissions to open up parts of the CRM."
+                  : `This role has ${roleKeys.length} permission${
+                      roleKeys.length === 1 ? "" : "s"
+                    } across ${groupPermissionKeys(roleKeys).length} module${
+                      groupPermissionKeys(roleKeys).length === 1 ? "" : "s"
+                    }. Other modules stay hidden.`}
+              </p>
+              {roleModal?.mode === "edit" && (
+                <p className="mt-2 text-[11px] text-ink-400">
+                  Assigned to {roleModal.role.userCount} staff member
+                  {roleModal.role.userCount === 1 ? "" : "s"}.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Form */}
+          <div className="space-y-5">
+            {roleError && (
+              <p role="alert" className="text-sm text-red-600">
+                {roleError}
+              </p>
             )}
+            <div className="space-y-4">
+              <Field label="Name" required>
+                <TextField
+                  value={roleName}
+                  onChange={(e) => setRoleName(e.target.value)}
+                  required
+                  placeholder="e.g. Box Office"
+                />
+              </Field>
+              <Field label="Description">
+                <TextField
+                  value={roleDesc}
+                  onChange={(e) => setRoleDesc(e.target.value)}
+                  placeholder="What is this role for?"
+                />
+              </Field>
+            </div>
+
+            <div className="space-y-3 border-t border-border pt-5">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold text-ink-800">
+                  Permissions
+                </h3>
+                <span className="text-xs text-ink-400">
+                  {roleKeys.length} selected · grouped by module
+                </span>
+              </div>
+              {catalog.length === 0 ? (
+                <p className="text-sm text-ink-500">
+                  Loading permission catalog…
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {groupCatalog(catalog).map((group) => (
+                    <div
+                      key={group.module}
+                      className="rounded-field border border-border p-3"
+                    >
+                      <p className="mb-2 text-xs font-medium capitalize text-ink-500">
+                        {group.module}
+                      </p>
+                      <div className="space-y-1.5">
+                        {group.items.map((item) => {
+                          const selected = roleKeys.includes(item.key);
+                          return (
+                            <label
+                              key={item.key}
+                              className={
+                                selected
+                                  ? "flex cursor-pointer items-start gap-3 rounded-field border border-accent-200 bg-accent-50/50 px-3 py-2"
+                                  : "flex cursor-pointer items-start gap-3 rounded-field border border-border px-3 py-2 transition-colors hover:border-ink-300"
+                              }
+                            >
+                              <input
+                                type="checkbox"
+                                checked={selected}
+                                onChange={() => toggleRoleKey(item.key)}
+                                className="mt-0.5 h-4 w-4 rounded border-border accent-accent-600"
+                              />
+                              <span className="text-sm">
+                                <span className="font-mono text-[13px] text-ink-800">
+                                  {item.action}
+                                </span>
+                                {item.description && (
+                                  <span className="block text-xs text-ink-500">
+                                    {item.description}
+                                  </span>
+                                )}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </form>
       </Modal>

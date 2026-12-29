@@ -16,13 +16,19 @@ export default function MediaUrlField({
   accept = "image/*",
   hint,
   wide = false,
+  compact = false,
+  hidePreview = false,
 }: {
-  label: string;
+  label?: string;
   value: string;
   onChange: (url: string) => void;
   accept?: string;
   hint?: string;
   wide?: boolean;
+  /** Inline picker used beneath a larger external preview. */
+  compact?: boolean;
+  /** Omit the built-in thumbnail when the caller renders its own preview. */
+  hidePreview?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,26 +62,74 @@ export default function MediaUrlField({
     setDraft("");
   };
 
+  if (compact) {
+    return (
+      <Field label={label} error={error}>
+        <div className="mt-1 space-y-2">
+          <div className="flex items-start gap-2">
+            <FileDropzone
+              compact
+              accept={accept}
+              busy={uploading}
+              className="min-w-0 flex-1"
+              onFiles={([file]) => void uploadFile(file)}
+              onReject={() => setError("That file type is not allowed here.")}
+            >
+              <span className="font-medium text-ink-700">
+                {value ? "Replace image" : "Upload image"}
+              </span>
+              <span className="text-xs text-ink-500">
+                Drag a file here, or click to browse
+              </span>
+            </FileDropzone>
+            {value && (
+              <Button
+                variant="ghost"
+                className="shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                onClick={() => {
+                  setError(null);
+                  onChange("");
+                }}
+              >
+                Remove
+              </Button>
+            )}
+          </div>
+          <div className="flex items-start gap-2">
+            <TextField
+              type="url"
+              className="min-w-0"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  useLink();
+                }
+              }}
+              placeholder="…or paste an image link"
+            />
+            <Button variant="secondary" onClick={useLink} className="shrink-0">
+              Use link
+            </Button>
+          </div>
+          {hint && <p className="text-xs text-ink-400">{hint}</p>}
+        </div>
+      </Field>
+    );
+  }
+
   return (
     <Field label={label} error={error}>
       {value ? (
-        <div className={wide ? "mt-1 space-y-2" : "mt-1 flex items-start gap-3"}>
-          <img
-            src={value}
-            alt=""
-            className={
-              wide
-                ? "aspect-[16/10] w-full rounded-field border border-border object-cover"
-                : "h-20 w-20 rounded-field border border-border object-cover"
-            }
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs text-ink-500" title={value}>
+        hidePreview ? (
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-xs text-ink-500" title={value}>
               {value}
             </p>
             <Button
               variant="ghost"
-              className="mt-1 px-0 text-red-600 hover:bg-transparent hover:text-red-700"
+              className="shrink-0 text-red-600 hover:bg-red-50 hover:text-red-700"
               onClick={() => {
                 setError(null);
                 onChange("");
@@ -84,7 +138,34 @@ export default function MediaUrlField({
               Remove
             </Button>
           </div>
-        </div>
+        ) : (
+          <div className={wide ? "mt-1 space-y-2" : "mt-1 flex items-start gap-3"}>
+            <img
+              src={value}
+              alt=""
+              className={
+                wide
+                  ? "aspect-[16/10] w-full rounded-field border border-border object-cover"
+                  : "h-20 w-20 rounded-field border border-border object-cover"
+              }
+            />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs text-ink-500" title={value}>
+                {value}
+              </p>
+              <Button
+                variant="ghost"
+                className="mt-1 px-0 text-red-600 hover:bg-transparent hover:text-red-700"
+                onClick={() => {
+                  setError(null);
+                  onChange("");
+                }}
+              >
+                Remove
+              </Button>
+            </div>
+          </div>
+        )
       ) : (
         <div className="mt-1 space-y-2">
           <FileDropzone

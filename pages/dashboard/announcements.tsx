@@ -211,6 +211,9 @@ export default function AnnouncementsPage() {
     mutate();
   };
 
+  const selectedEvent =
+    (events || []).find((ev) => String(ev.id) === form.eventId) ?? null;
+
   return (
     <DashboardLayout>
       <Head>
@@ -322,9 +325,15 @@ export default function AnnouncementsPage() {
         }
         onClose={close}
         editor
+        extraWide
         footer={
           <>
-            <Button variant="secondary" onClick={close}>
+            {announcementDraft.savedAt && (
+              <span className="mr-auto text-xs text-ink-400">
+                Draft saved locally
+              </span>
+            )}
+            <Button variant="secondary" onClick={close} disabled={saving}>
               Cancel
             </Button>
             <Button
@@ -349,25 +358,114 @@ export default function AnnouncementsPage() {
           </>
         }
       >
-        <div className="space-y-4">
-          {announcementDraft.recovered && (
-            <p className="text-xs text-ink-500">
-              Draft recovered —{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  announcementDraft.discard();
-                  if (editing) openEdit({ ...editing });
-                  else setForm(emptyForm());
-                }}
-                className="text-accent-700 underline-offset-2 hover:underline"
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start">
+          {/* Public feed preview + cover controls */}
+          <div className="space-y-3 lg:sticky lg:top-0 lg:self-start">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[0.8rem] font-medium text-ink-700">
+                Public feed preview
+              </span>
+              <StatusBadge
+                tone={editing?.publishedAt ? "success" : "neutral"}
               >
-                discard
-              </button>
-            </p>
-          )}
-          {formError && <p className="text-sm text-red-600">{formError}</p>}
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(16rem,0.9fr)] md:items-start">
+                {editing?.publishedAt ? "Published" : "Draft"}
+              </StatusBadge>
+            </div>
+
+            <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+              <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
+                <span className="font-mono text-[11px] text-ink-400">
+                  jojjy.gallery/updates
+                </span>
+                <span className="shrink-0 text-[11px] text-ink-400">
+                  Feed card
+                </span>
+              </div>
+              <div className="space-y-2 bg-surface p-4">
+                {form.imageUrl ? (
+                  <div className="relative aspect-[3/1] overflow-hidden rounded-field bg-ink-100">
+                    <img
+                      src={form.imageUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex aspect-[3/1] items-center justify-center rounded-field border border-dashed border-ink-200 bg-ink-50 text-xs text-ink-400">
+                    Add a cover image to preview the feed card
+                  </div>
+                )}
+                <p className="pt-2 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-500">
+                  {editing?.publishedAt
+                    ? new Date(editing.publishedAt).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : "Draft preview"}
+                </p>
+                <h3 className="break-words text-2xl font-semibold leading-tight tracking-tight text-ink-900">
+                  {form.title || "Untitled announcement"}
+                </h3>
+                <p className="line-clamp-4 whitespace-pre-line text-sm leading-relaxed text-ink-600">
+                  {form.body ||
+                    "Announcement body appears here on the public updates feed."}
+                </p>
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <ul className="flex flex-wrap gap-2">
+                    <li className="bg-ink-100 px-2.5 py-1 text-[10px] uppercase tracking-[0.1em] text-ink-600">
+                      Update
+                    </li>
+                    {selectedEvent && (
+                      <li className="bg-ink-100 px-2.5 py-1 text-[10px] uppercase tracking-[0.1em] text-ink-600">
+                        {selectedEvent.title}
+                      </li>
+                    )}
+                  </ul>
+                  <span className="text-ink-900">→</span>
+                </div>
+              </div>
+            </div>
+
+            <MediaUrlField
+              value={form.imageUrl}
+              onChange={(imageUrl) => setForm((p) => ({ ...p, imageUrl }))}
+              compact
+              hidePreview
+              hint="JPEG, PNG, WebP or GIF, max 10MB. Shown beside this update in the gallery app."
+            />
+
+            {selectedEvent && (
+              <div className="flex items-center gap-2 rounded-field border border-border bg-ink-50/60 px-3 py-2 text-xs text-ink-500">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent-600" />
+                Linked event:{" "}
+                <span className="font-medium text-ink-700">
+                  {selectedEvent.title}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Form */}
+          <div className="space-y-4">
+            {announcementDraft.recovered && (
+              <p className="text-xs text-ink-500">
+                Draft recovered —{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    announcementDraft.discard();
+                    if (editing) openEdit({ ...editing });
+                    else setForm(emptyForm());
+                  }}
+                  className="text-accent-700 underline-offset-2 hover:underline"
+                >
+                  discard
+                </button>
+              </p>
+            )}
+            {formError && <p className="text-sm text-red-600">{formError}</p>}
+
             <Field label="Title" required>
               <TextField
                 value={form.title}
@@ -377,42 +475,61 @@ export default function AnnouncementsPage() {
                 required
               />
             </Field>
-            <MediaUrlField
-              label="Cover image (optional)"
-              value={form.imageUrl}
-              onChange={(imageUrl) => setForm((p) => ({ ...p, imageUrl }))}
-              wide
-              hint="Shown beside this update in the gallery app. JPEG, PNG, WebP or GIF, max 10MB."
-            />
-          </div>
-          <Field label="Body" required>
-            <TextArea
-              rows={5}
-              value={form.body}
-              onChange={(e) => setForm((p) => ({ ...p, body: e.target.value }))}
+            <Field
+              label="Body"
               required
-            />
-          </Field>
-          <Field label="Event (optional)">
-            <Select
-              value={form.eventId}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, eventId: e.target.value }))
-              }
+              hint="Plain text. Line breaks are preserved on the public feed."
             >
-              <option value="">None</option>
-              {(events || []).map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.title}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {announcementDraft.savedAt && (
-            <p className="text-right text-[11px] text-ink-400">
-              Draft saved locally
-            </p>
-          )}
+              <TextArea
+                rows={6}
+                value={form.body}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, body: e.target.value }))
+                }
+                required
+              />
+            </Field>
+            <Field
+              label="Event (optional)"
+              hint="Links this update to an event page in the public app."
+            >
+              <Select
+                value={form.eventId}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, eventId: e.target.value }))
+                }
+              >
+                <option value="">None</option>
+                {(events || []).map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.title}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <div className="rounded-field border border-border bg-ink-50 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-ink-800">
+                    {editing?.publishedAt
+                      ? "Published to the feed"
+                      : "Not published yet"}
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-500">
+                    {editing?.publishedAt
+                      ? "Already live. Use Save to update it, or unpublish from the announcements list."
+                      : "Save a private draft, or publish it to the public update feed."}
+                  </p>
+                </div>
+                <StatusBadge
+                  tone={editing?.publishedAt ? "success" : "neutral"}
+                >
+                  {editing?.publishedAt ? "Live" : "Draft"}
+                </StatusBadge>
+              </div>
+            </div>
+          </div>
         </div>
       </Modal>
     </DashboardLayout>
