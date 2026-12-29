@@ -114,6 +114,7 @@ export default async function handler(
           (tt: {
             name: string;
             description?: string | null;
+            refundPolicy?: string | null;
             price: number | string;
             quantity: number;
             salesStart?: string | null;
@@ -130,6 +131,10 @@ export default async function handler(
               description:
                 typeof tt.description === "string" && tt.description.trim()
                   ? tt.description.trim().slice(0, 1000)
+                  : null,
+              refundPolicy:
+                typeof tt.refundPolicy === "string" && tt.refundPolicy.trim()
+                  ? tt.refundPolicy.trim().slice(0, 500)
                   : null,
               price,
               quantity,

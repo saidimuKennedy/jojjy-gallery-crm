@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import MediaUrlField from "@/components/Admin/MediaUrlField";
 import { useFormDraft } from "@/hooks/useFormDraft";
+import { useStoreCurrency } from "@/hooks/useStoreCurrency";
 import {
   Alert,
   Button,
@@ -35,8 +36,8 @@ interface DraftTicketType {
   id?: number;
   name: string;
   description: string;
+  refundPolicy: string;
   price: string;
-  currency: string;
   quantity: string;
   salesStart: string;
   salesEnd: string;
@@ -82,6 +83,7 @@ export interface EventWizardEvent {
     id: number;
     name: string;
     description: string | null;
+    refundPolicy?: string | null;
     price: number;
     quantity: number;
     quantitySold: number;
@@ -148,8 +150,8 @@ function draftFromEvent(event: EventWizardEvent): WizardDraft {
       id: t.id,
       name: t.name,
       description: t.description ?? "",
+      refundPolicy: t.refundPolicy ?? "",
       price: String(t.price),
-      currency: "USD",
       quantity: String(t.quantity),
       salesStart: toLocalInput(t.salesStart),
       salesEnd: toLocalInput(t.salesEnd),
@@ -164,8 +166,8 @@ function newTicketType(): DraftTicketType {
   return {
     name: "",
     description: "",
+    refundPolicy: "",
     price: "0",
-    currency: "USD",
     quantity: "100",
     salesStart: "",
     salesEnd: "",
@@ -193,6 +195,7 @@ export default function EventWizard({
   onCancel?: () => void;
 } = {}) {
   const isEdit = Boolean(event);
+  const { currency: storeCurrency } = useStoreCurrency();
   const initial = useMemo(
     () => (event ? draftFromEvent(event) : EMPTY),
     [event]
@@ -365,8 +368,8 @@ export default function EventWizard({
           id: tt.id,
           name: tt.name.trim(),
           description: tt.description.trim() || null,
+          refundPolicy: tt.refundPolicy.trim() || null,
           price: parseFloat(tt.price || "0"),
-          currency: tt.currency,
           quantity: parseInt(tt.quantity || "0", 10),
           salesStart: tt.salesStart
             ? new Date(tt.salesStart).toISOString()
@@ -703,15 +706,13 @@ export default function EventWizard({
                         }
                         hint="Enter 0 for a free ticket."
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm text-ink-500">USD</span>
-                          <CurrencyField
-                            value={tt.price}
-                            onChange={(e) =>
-                              updateTicket(i, { price: e.target.value })
-                            }
-                          />
-                        </div>
+                        <CurrencyField
+                          currency={storeCurrency}
+                          value={tt.price}
+                          onChange={(e) =>
+                            updateTicket(i, { price: e.target.value })
+                          }
+                        />
                       </Field>
                     </div>
 
@@ -720,6 +721,18 @@ export default function EventWizard({
                         value={tt.description}
                         onChange={(e) =>
                           updateTicket(i, { description: e.target.value })
+                        }
+                      />
+                    </Field>
+
+                    <Field
+                      label="Refund policy"
+                      hint='Shown to buyers at checkout, e.g. "Refundable up to 48 hours before the event." Leave blank to show no refund statement.'
+                    >
+                      <TextField
+                        value={tt.refundPolicy}
+                        onChange={(e) =>
+                          updateTicket(i, { refundPolicy: e.target.value })
                         }
                       />
                     </Field>
@@ -860,7 +873,7 @@ export default function EventWizard({
                       <span className="font-medium text-ink-900">
                         {tt.name || "Untitled"}
                       </span>
-                      <StatusPill price={price} currency={tt.currency} />
+                      <StatusPill price={price} currency={storeCurrency} />
                     </div>
                     <p className="mt-1 text-xs text-ink-500">
                       {allocated} allocated · {tt.issued} issued ·{" "}

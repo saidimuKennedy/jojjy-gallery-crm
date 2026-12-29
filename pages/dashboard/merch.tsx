@@ -6,6 +6,7 @@ import DashboardLayout from "@/components/DashboardLayout";
 import MediaUrlField from "@/components/Admin/MediaUrlField";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useResumeAction } from "@/hooks/useResumeAction";
+import { useStoreCurrency } from "@/hooks/useStoreCurrency";
 import { buildSku } from "@/lib/product-sku";
 import {
   Button,
@@ -111,6 +112,7 @@ const fetcher = async (url: string) => {
 };
 
 export default function MerchPage() {
+  const { currency: storeCurrency } = useStoreCurrency();
   const { data: products, error, isLoading, mutate } = useSWR(
     "/api/products",
     fetcher
@@ -630,7 +632,8 @@ export default function MerchPage() {
                       </Field>
                       <Field error={rowError.price}>
                         <CurrencyField
-                          placeholder="Price (USD)"
+                          currency={storeCurrency}
+                          placeholder="Price"
                           aria-label={`Variant ${i + 1} price`}
                           value={v.price}
                           onChange={(e) =>

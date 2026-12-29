@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import type { MusicAccessMode, MusicPublishStatus, MusicReleaseType } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { getStoreCurrency } from "@/lib/store-settings";
+import { isCurrencyCode } from "@/lib/currencies";
 import { requirePermission } from "@/lib/require-permission";
 import { slugify } from "@/lib/music";
 
@@ -127,6 +129,12 @@ export default async function handler(
           paidPlayLimit,
         } = req.body;
 
+        if (currency && !isCurrencyCode(currency)) {
+          return res
+            .status(400)
+            .json({ success: false, message: "Invalid currency code" });
+        }
+
         if (!title) {
           return res
             .status(400)
@@ -140,6 +148,22 @@ export default async function handler(
           !(await requirePermission(req, res, "music:publish"))
         )
           return;
+
+        let parsedPublishAt: Date | null = null;
+        if (publishAt) {
+          parsedPublishAt = new Date(publishAt);
+          if (isNaN(parsedPublishAt.getTime())) {
+            return res
+              .status(400)
+              .json({ success: false, message: "publishAt must be a valid date" });
+          }
+        }
+        if (requestedStatus === "SCHEDULED" && !parsedPublishAt) {
+          return res.status(400).json({
+            success: false,
+            message: "Scheduled releases need a publish date and time",
+          });
+        }
 
         const releaseSlug = slug || slugify(title);
         const mode = (accessMode as MusicAccessMode) || "PAID";
@@ -170,7 +194,7 @@ export default async function handler(
             releaseType: (releaseType as MusicReleaseType) || "SINGLE",
             genre: genre ?? null,
             publishStatus: requestedStatus,
-            publishAt: publishAt ? new Date(publishAt) : null,
+            publishAt: parsedPublishAt,
             explicit: !!explicit,
             releaseDate: releaseDate ? new Date(releaseDate) : null,
             accessPolicy: {
@@ -180,7 +204,9 @@ export default async function handler(
                   mode === "PAID" && price != null && price !== ""
                     ? Number(price)
                     : null,
-                currency: currency || "KES",
+                currency: currency
+                  ? String(currency).toUpperCase()
+                  : await getStoreCurrency(),
                 paidPlayLimit:
                   paidPlayLimit != null ? Number(paidPlayLimit) : 3,
               },

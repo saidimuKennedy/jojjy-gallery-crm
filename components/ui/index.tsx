@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import clsx from "clsx";
+import { CURRENCY_CODES } from "@/lib/currencies";
 
 /**
  * Shared CRM component system. Every CRM page (including event/ticket and
@@ -353,11 +354,20 @@ export function DateTimeField(
   return <TextField type="datetime-local" {...props} />;
 }
 
+type CurrencyFieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
+  /** ISO code shown next to the amount. */
+  currency?: string;
+  /** When set, the code becomes an embedded dropdown the user can change. */
+  onCurrencyChange?: (currency: string) => void;
+};
+
 export function CurrencyField({
   className,
+  currency,
+  onCurrencyChange,
   ...props
-}: React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
+}: CurrencyFieldProps) {
+  const input = (
     <TextField
       type="number"
       step="0.01"
@@ -366,6 +376,159 @@ export function CurrencyField({
       className={className}
       {...props}
     />
+  );
+  if (!currency) return input;
+
+  const codes = CURRENCY_CODES.includes(currency)
+    ? CURRENCY_CODES
+    : [currency, ...CURRENCY_CODES];
+
+  return (
+    <div className="flex items-center gap-2">
+      {onCurrencyChange ? (
+        <div className="w-28 shrink-0">
+          <Select
+            aria-label="Currency"
+            value={currency}
+            disabled={props.disabled}
+            onChange={(e) => onCurrencyChange(e.target.value)}
+          >
+            {codes.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </Select>
+        </div>
+      ) : (
+        <span className="shrink-0 text-sm font-medium text-ink-500">
+          {currency}
+        </span>
+      )}
+      <div className="min-w-0 flex-1">{input}</div>
+    </div>
+  );
+}
+
+function matchesAccept(file: File, accept?: string): boolean {
+  if (!accept) return true;
+  const name = file.name.toLowerCase();
+  return accept
+    .split(",")
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean)
+    .some((rule) =>
+      rule.startsWith(".")
+        ? name.endsWith(rule)
+        : rule.endsWith("/*")
+          ? file.type.toLowerCase().startsWith(rule.slice(0, -1))
+          : file.type.toLowerCase() === rule
+    );
+}
+
+/**
+ * Drag-and-drop upload target that also opens the file picker on click or
+ * Enter/Space. Files that do not match `accept` are dropped and reported via
+ * `onReject`. Callers own the upload itself; this only gathers files.
+ */
+export function FileDropzone({
+  accept,
+  multiple = false,
+  disabled,
+  busy,
+  onFiles,
+  onReject,
+  children,
+  className,
+}: {
+  accept?: string;
+  multiple?: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  onFiles: (files: File[]) => void;
+  onReject?: (rejected: File[]) => void;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const depth = React.useRef(0);
+  const [dragging, setDragging] = React.useState(false);
+  const inactive = disabled || busy;
+
+  const take = (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    const all = Array.from(list);
+    const ok = all.filter((f) => matchesAccept(f, accept));
+    const bad = all.filter((f) => !matchesAccept(f, accept));
+    if (bad.length) onReject?.(bad);
+    if (ok.length) onFiles(multiple ? ok : ok.slice(0, 1));
+  };
+
+  return (
+    <div
+      role="button"
+      tabIndex={inactive ? -1 : 0}
+      aria-disabled={inactive || undefined}
+      onClick={() => !inactive && inputRef.current?.click()}
+      onKeyDown={(e) => {
+        if (inactive) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          inputRef.current?.click();
+        }
+      }}
+      onDragEnter={(e) => {
+        e.preventDefault();
+        if (inactive) return;
+        depth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDragLeave={() => {
+        depth.current = Math.max(0, depth.current - 1);
+        if (depth.current === 0) setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        depth.current = 0;
+        setDragging(false);
+        if (!inactive) take(e.dataTransfer.files);
+      }}
+      className={clsx(
+        "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-field border border-dashed px-4 py-5 text-center text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-100",
+        dragging
+          ? "border-accent-500 bg-accent-50 text-accent-700"
+          : "border-ink-200 bg-surface text-ink-600 hover:border-accent-500",
+        inactive && "cursor-not-allowed opacity-60 hover:border-ink-200",
+        className
+      )}
+    >
+      {busy ? (
+        <span>Uploading…</span>
+      ) : (
+        children ?? (
+          <>
+            <span className="font-medium text-ink-700">
+              {dragging ? "Drop to upload" : "Drag a file here"}
+            </span>
+            <span className="text-xs text-ink-500">or click to browse</span>
+          </>
+        )
+      )}
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        disabled={inactive}
+        className="hidden"
+        tabIndex={-1}
+        onChange={(e) => {
+          take(e.target.files);
+          e.target.value = "";
+        }}
+      />
+    </div>
   );
 }
 

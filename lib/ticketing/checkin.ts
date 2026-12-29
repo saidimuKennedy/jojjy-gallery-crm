@@ -115,10 +115,23 @@ export async function reverseCheckIn(input: {
         ? ticket.status
         : "VALID";
 
-    await tx.ticket.update({
-      where: { id: ticket.id },
+    // Compare-and-swap: only clear the exact check-in state we read, so a
+    // concurrent check-in/reversal cannot be silently overwritten.
+    const reversed = await tx.ticket.updateMany({
+      where: {
+        id: ticket.id,
+        checkedInAt: ticket.checkedInAt,
+        status: ticket.status,
+      },
       data: { checkedInAt: null, checkedInByCrmUserId: null, status: nextStatus },
     });
+    if (reversed.count === 0) {
+      throw new CheckInError(
+        409,
+        "This ticket changed while you were reversing it. Reload and try again.",
+        "STALE"
+      );
+    }
     await tx.ticketCheckIn.create({
       data: {
         ticketId: ticket.id,

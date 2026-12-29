@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import type { MusicAccessMode, MusicPublishStatus, MusicReleaseType } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { getStoreCurrency } from "@/lib/store-settings";
+import { isCurrencyCode } from "@/lib/currencies";
 import { requirePermission } from "@/lib/require-permission";
 
 export default async function handler(
@@ -92,6 +94,12 @@ export default async function handler(
           paidPlayLimit,
         } = req.body;
 
+        if (currency && !isCurrencyCode(currency)) {
+          return res
+            .status(400)
+            .json({ success: false, message: "Invalid currency code" });
+        }
+
         const nextStatus = (publishStatus as MusicPublishStatus) || existing.publishStatus;
 
         if (
@@ -114,6 +122,28 @@ export default async function handler(
         }
         if (nextStatus === "ARCHIVED" && existing.publishStatus !== "ARCHIVED") {
           if (!(await requirePermission(req, res, "music:archive"))) return;
+        }
+
+        let parsedPublishAt: Date | null | undefined;
+        if (publishAt !== undefined) {
+          if (publishAt) {
+            parsedPublishAt = new Date(publishAt);
+            if (isNaN(parsedPublishAt.getTime())) {
+              return res
+                .status(400)
+                .json({ success: false, message: "publishAt must be a valid date" });
+            }
+          } else {
+            parsedPublishAt = null;
+          }
+        }
+        const effectivePublishAt =
+          parsedPublishAt !== undefined ? parsedPublishAt : existing.publishAt;
+        if (nextStatus === "SCHEDULED" && !effectivePublishAt) {
+          return res.status(400).json({
+            success: false,
+            message: "Scheduled releases need a publish date and time",
+          });
         }
 
         if (existing._count.unlocks > 0 && req.body?.hardDelete) {
@@ -160,10 +190,8 @@ export default async function handler(
             genre: genre !== undefined ? genre : existing.genre,
             publishStatus: nextStatus,
             publishAt:
-              publishAt !== undefined
-                ? publishAt
-                  ? new Date(publishAt)
-                  : null
+              parsedPublishAt !== undefined
+                ? parsedPublishAt
                 : existing.publishAt,
             explicit: explicit !== undefined ? !!explicit : existing.explicit,
             releaseDate:
@@ -180,7 +208,9 @@ export default async function handler(
                     mode === "PAID" && price != null && price !== ""
                       ? Number(price)
                       : null,
-                  currency: currency || "KES",
+                  currency: currency
+                    ? String(currency).toUpperCase()
+                    : await getStoreCurrency(),
                   paidPlayLimit:
                     paidPlayLimit != null ? Number(paidPlayLimit) : 3,
                 },
@@ -195,7 +225,7 @@ export default async function handler(
                           ? null
                           : Number(price)
                         : undefined,
-                  currency: currency || undefined,
+                  currency: currency ? String(currency).toUpperCase() : undefined,
                   paidPlayLimit:
                     paidPlayLimit != null ? Number(paidPlayLimit) : undefined,
                 },

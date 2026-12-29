@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
+import { getStoreCurrency } from "@/lib/store-settings";
 import { generateTicketCode } from "@/lib/ticketing/codes";
 
 export class ComplimentaryError extends Error {
@@ -84,7 +85,7 @@ export async function issueComplimentary(input: {
         source: "CRM_COMPLIMENTARY",
         paymentProvider: null,
         amount: 0,
-        currency: "USD",
+        currency: await getStoreCurrency(),
         issuedByCrmUserId: input.issuedByCrmUserId,
         issueReason: reason,
         items: {

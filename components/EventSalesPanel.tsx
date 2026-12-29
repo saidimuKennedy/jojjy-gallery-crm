@@ -64,8 +64,9 @@ const fetcher = async (url: string) => {
 
 /**
  * Factual event sales intelligence. Every number traces to persisted rows;
- * catalogue (USD) and Paystack charge (KES) values are labelled and never
- * mixed. Purchasers are buyers — never attendees (no check-in exists).
+ * catalogue (store currency) and Paystack charge (KES) values are labelled
+ * and never mixed. Purchasers are buyers — never attendees (no check-in
+ * exists).
  */
 export default function EventSalesPanel({ eventId }: { eventId: number }) {
   const [page, setPage] = useState(1);
@@ -124,7 +125,15 @@ export default function EventSalesPanel({ eventId }: { eventId: number }) {
         <table className="min-w-full divide-y divide-ink-100">
           <thead className="bg-ink-50">
             <tr>
-              {["Type", "Price (USD)", "Capacity", "Sold", "Remaining", "Paid qty", "Gross (USD)"].map(
+              {[
+                "Type",
+                `Price (${data.totals.grossCurrency})`,
+                "Capacity",
+                "Sold",
+                "Remaining",
+                "Paid qty",
+                `Gross (${data.totals.grossCurrency})`,
+              ].map(
                 (h) => (
                   <th
                     key={h}

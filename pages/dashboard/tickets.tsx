@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useFormDraft } from "@/hooks/useFormDraft";
+import { useStoreCurrency } from "@/hooks/useStoreCurrency";
 import {
   Button,
   Card,
@@ -71,6 +72,7 @@ function fromDatetimeLocal(value: string): string | null {
 }
 
 export default function TicketsPage() {
+  const { currency: storeCurrency } = useStoreCurrency();
   const { data: events } = useSWR<EventOption[]>("/api/events", fetcher);
   const [eventId, setEventId] = useState<number | "">("");
   const {
@@ -325,7 +327,9 @@ export default function TicketsPage() {
                         <span className="ml-2 text-xs text-ink-400">archived</span>
                       )}
                     </Td>
-                    <Td>USD {Number(tt.price).toLocaleString()}</Td>
+                    <Td>
+                      {storeCurrency} {Number(tt.price).toLocaleString()}
+                    </Td>
                     <Td>{tt.quantity}</Td>
                     <Td>{tt.quantitySold}</Td>
                     <Td>{tt.quantityReserved}</Td>
@@ -397,7 +401,7 @@ export default function TicketsPage() {
                     />
                   </Field>
                   <div className="grid grid-cols-2 gap-3">
-                    <Field label="Price (USD)" required>
+                    <Field label={`Price (${storeCurrency})`} required>
                       <TextField
                         type="number"
                         min="0"
@@ -486,7 +490,7 @@ export default function TicketsPage() {
                   required
                 />
               </Field>
-              <Field label="Price (USD)" required>
+              <Field label={`Price (${storeCurrency})`} required>
                 <TextField
                   type="number"
                   min="0"

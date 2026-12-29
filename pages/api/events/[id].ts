@@ -141,6 +141,7 @@ export default async function handler(
               id?: number;
               name?: string;
               description?: string | null;
+              refundPolicy?: string | null;
               price?: number | string;
               quantity?: number | string;
               salesStart?: string | null;
@@ -153,6 +154,7 @@ export default async function handler(
             id?: number;
             name: string;
             description: string | null;
+            refundPolicy: string | null;
             price: number;
             quantity: number;
             salesStart: Date | null;
@@ -208,6 +210,10 @@ export default async function handler(
                 typeof tt.description === "string" && tt.description.trim()
                   ? tt.description.trim().slice(0, 1000)
                   : null,
+              refundPolicy:
+                typeof tt.refundPolicy === "string" && tt.refundPolicy.trim()
+                  ? tt.refundPolicy.trim().slice(0, 500)
+                  : null,
               price,
               quantity,
               salesStart,
@@ -253,6 +259,7 @@ export default async function handler(
                   data: {
                     name: t.name,
                     description: t.description,
+                    refundPolicy: t.refundPolicy,
                     price: t.price,
                     quantity: t.quantity,
                     salesStart: t.salesStart,
@@ -265,6 +272,7 @@ export default async function handler(
                     eventId,
                     name: t.name,
                     description: t.description,
+                    refundPolicy: t.refundPolicy,
                     price: t.price,
                     quantity: t.quantity,
                     salesStart: t.salesStart,

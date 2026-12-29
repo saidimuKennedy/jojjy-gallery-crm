@@ -17,6 +17,7 @@ import {
   ScanLine,
   RotateCcw,
   BarChart3,
+  Settings,
 } from "lucide-react";
 import { ReactNode, useMemo } from "react";
 import Assistant from "@/components/openui/Assistant";
@@ -72,6 +73,7 @@ const NAV = [
     permission: "announcements:read",
   },
   { href: "/dashboard/staff", label: "Staff", icon: Users, permission: "staff:read" },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings, permission: "settings:write" },
 ] as const;
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {

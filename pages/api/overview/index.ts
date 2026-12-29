@@ -154,7 +154,12 @@ export default async function handler(
           publishAt: true,
           ticketMode: true,
           ticketTypes: {
-            select: { id: true, quantity: true, quantitySold: true },
+            select: {
+              id: true,
+              quantity: true,
+              quantitySold: true,
+              quantityReserved: true,
+            },
           },
         },
       });
@@ -171,10 +176,10 @@ export default async function handler(
       if (next) {
         const capacity = next.ticketTypes.reduce((s, t) => s + t.quantity, 0);
         const sold = next.ticketTypes.reduce((s, t) => s + t.quantitySold, 0);
-        // Remaining convention mirrors the sales endpoint:
-        // per-type max(0, quantity - quantitySold), summed.
+        // Active holds consume availability too.
         const remaining = next.ticketTypes.reduce(
-          (s, t) => s + Math.max(0, t.quantity - t.quantitySold),
+          (s, t) =>
+            s + Math.max(0, t.quantity - t.quantitySold - t.quantityReserved),
           0
         );
         let grossByCurrency: { currency: string; amount: number }[] = [];

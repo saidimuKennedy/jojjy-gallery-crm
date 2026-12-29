@@ -1,5 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import prisma from "@/lib/prisma";
+import { getStoreCurrency } from "@/lib/store-settings";
+import { isCurrencyCode } from "@/lib/currencies";
 import { requirePermission } from "@/lib/require-permission";
 
 export default async function handler(
@@ -34,12 +36,19 @@ export default async function handler(
             message: "name, price, and durationDays are required",
           });
         }
+        if (currency && !isCurrencyCode(currency)) {
+          return res
+            .status(400)
+            .json({ success: false, message: "Invalid currency code" });
+        }
         const plan = await prisma.membershipPlan.create({
           data: {
             name,
             description: description ?? null,
             price: Number(price),
-            currency: currency || "KES",
+            currency: currency
+              ? String(currency).toUpperCase()
+              : await getStoreCurrency(),
             durationDays: Number(durationDays),
             active: active !== false,
           },
@@ -56,6 +65,11 @@ export default async function handler(
         if (!Number.isFinite(id)) {
           return res.status(400).json({ success: false, message: "id required" });
         }
+        if (req.body.currency && !isCurrencyCode(req.body.currency)) {
+          return res
+            .status(400)
+            .json({ success: false, message: "Invalid currency code" });
+        }
         const plan = await prisma.membershipPlan.update({
           where: { id },
           data: {
@@ -63,7 +77,9 @@ export default async function handler(
             description: req.body.description,
             price:
               req.body.price != null ? Number(req.body.price) : undefined,
-            currency: req.body.currency,
+            currency: req.body.currency
+              ? String(req.body.currency).toUpperCase()
+              : undefined,
             durationDays:
               req.body.durationDays != null
                 ? Number(req.body.durationDays)

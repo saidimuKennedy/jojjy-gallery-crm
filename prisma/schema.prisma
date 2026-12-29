@@ -178,6 +178,12 @@ model Event {
   directions    String?
   openingHours  String?
   artistTalkAt  DateTime?
+  /// IANA timezone the event runs in; drives displayed times on tickets.
+  timezone      String           @default("Africa/Nairobi")
+  /// Short label shown on tickets, e.g. "Live event" or "Opening".
+  category      String?
+  /// One-line tagline shown on the ticket artwork, e.g. "People. Art. Sound. Together."
+  tagline       String?
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   ticketTypes   TicketType[]
@@ -265,6 +271,13 @@ model TicketType {
   /// Archived tiers are hidden from sale but kept for history once they have
   /// orders/tickets. Never hard-deleted after first sale.
   archivedAt       DateTime?
+  /// Shown to buyers at checkout, e.g. "Refundable up to 48 hours before the event".
+  /// Blank means no refund statement is shown. Set per tier in the CRM.
+  refundPolicy     String?
+  /// Access label printed on the ticket, e.g. "General Access" or "VIP Access".
+  entryLabel       String?
+  /// Premium tiers get the gold accent on the ticket stub.
+  isPremium        Boolean     @default(false)
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
   event            Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -296,7 +309,7 @@ model Ticket {
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
   ticketType           TicketType   @relation(fields: [ticketTypeId], references: [id])
-  user                 User?        @relation(fields: [userId], references: [id])
+  user                 User?        @relation(fields: [userId], references: [id], onDelete: Restrict)
   order                Order        @relation(fields: [orderId], references: [id])
   checkedInByCrmUser   CrmUser?     @relation("TicketCheckedInBy", fields: [checkedInByCrmUserId], references: [id])
   checkIns             TicketCheckIn[]
@@ -378,7 +391,7 @@ model Order {
   /// PAYSTACK.
   paymentProvider PaymentProvider?
   amount          Decimal         @db.Decimal(10, 2)
-  currency        String          @default("KES")
+  currency        String          @default("USD")
   phoneNumber     String?
   /// Snapshot of the fulfilment contact as given at checkout (operator copy;
   /// never derived from the mutable User profile at fulfilment time).
@@ -415,7 +428,7 @@ model Order {
   retrievalTokenExpiresAt DateTime?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
-  user            User?           @relation(fields: [userId], references: [id])
+  user            User?           @relation(fields: [userId], references: [id], onDelete: Restrict)
   issuedByCrmUser CrmUser?        @relation("OrderIssuedBy", fields: [issuedByCrmUserId], references: [id])
   items           OrderItem[]
   tickets         Ticket[]
@@ -732,7 +745,7 @@ model AccessPolicy {
   releaseId      Int             @unique
   accessMode     MusicAccessMode @default(PAID)
   price          Decimal?        @db.Decimal(10, 2)
-  currency       String          @default("KES")
+  currency       String          @default("USD")
   paidPlayLimit  Int             @default(3)
   updatedAt      DateTime        @updatedAt
   release        Release         @relation(fields: [releaseId], references: [id], onDelete: Cascade)
@@ -745,7 +758,7 @@ model MembershipPlan {
   name         String
   description  String?
   price        Decimal     @db.Decimal(10, 2)
-  currency     String      @default("KES")
+  currency     String      @default("USD")
   durationDays Int
   active       Boolean     @default(true)
   createdAt    DateTime    @default(now())
@@ -765,6 +778,7 @@ model Membership {
   startedAt          DateTime         @default(now())
   expiresAt          DateTime
   status             MembershipStatus @default(ACTIVE)
+  isFounding         Boolean          @default(false)
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
   user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -987,4 +1001,33 @@ model CrmAuditLog {
   @@index([targetType, targetId])
   @@index([action])
   @@map("crm_audit_logs")
+}
+
+/// Singleton (id = 1) store-wide settings shared with the public gallery app.
+/// `currency` is the ISO 4217 code the gallery and CRM show prices in and the
+/// default for newly created priced records. It does not convert existing
+/// prices.
+model StoreSetting {
+  id                 Int      @id @default(1)
+  currency           String   @default("USD")
+  updatedAt          DateTime @updatedAt
+  updatedByCrmUserId String?
+
+  @@map("store_settings")
+}
+
+/// Live KES-per-unit rates for the supported store currencies (USD, EUR).
+/// KES is always 1 and has no row. Written by the CRM refresh job and read by
+/// both apps; the gallery uses it to convert catalogue prices for Paystack.
+model ExchangeRate {
+  currency           String   @id
+  kesPerUnit         Decimal  @db.Decimal(14, 4)
+  /// Where the value came from, e.g. "currency-api" or "seed".
+  source             String
+  /// When the provider's value was fetched.
+  fetchedAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  updatedByCrmUserId String?
+
+  @@map("exchange_rates")
 }

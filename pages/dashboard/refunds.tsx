@@ -197,7 +197,11 @@ export default function RefundsPage() {
                     </span>
                   </Td>
                   <Td>
-                    {r.currency} {r.amount.toLocaleString()}
+                    {r.currency}{" "}
+                    {r.amount.toLocaleString("en-US", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
                   </Td>
                   <Td>{r.requester?.name || r.requester?.email || "—"}</Td>
                   <Td>{r.approver?.name || r.approver?.email || "—"}</Td>

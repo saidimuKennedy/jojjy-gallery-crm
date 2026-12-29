@@ -66,8 +66,15 @@ export default async function handler(
   if (req.method === "POST") {
     if (!(await requirePermission(req, res, "tickets:write"))) return;
     try {
-      const { name, description, price, quantity, salesStart, salesEnd } =
-        req.body;
+      const {
+        name,
+        description,
+        refundPolicy,
+        price,
+        quantity,
+        salesStart,
+        salesEnd,
+      } = req.body;
       if (!name || price === undefined || quantity === undefined) {
         return res.status(400).json({
           success: false,
@@ -113,6 +120,10 @@ export default async function handler(
           description:
             typeof description === "string" && description.trim()
               ? description.trim().slice(0, 1000)
+              : null,
+          refundPolicy:
+            typeof refundPolicy === "string" && refundPolicy.trim()
+              ? refundPolicy.trim().slice(0, 500)
               : null,
           price: priceNum,
           quantity: qtyNum,

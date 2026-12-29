@@ -4,6 +4,7 @@ import {
   Card,
   EmptyState,
   Field,
+  FileDropzone,
   Modal,
   PageHeader,
   SectionHeading,
@@ -224,22 +225,6 @@ const ArtworksManagement = () => {
       ...prev,
       [name]: newValue,
     }));
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setFormData((prev) => ({
-        ...prev,
-        imageFile: e.target.files![0],
-        imageUrl: URL.createObjectURL(e.target.files![0]),
-      }));
-    } else {
-      setFormData((prev) => ({
-        ...prev,
-        imageFile: null,
-        imageUrl: "",
-      }));
-    }
   };
 
   const handleMediaFileChange = (
@@ -767,12 +752,17 @@ const ArtworksManagement = () => {
 
           <div>
             <Field label="Artwork main image" required>
-              <input
-                type="file"
-                name="imageFile"
+              <FileDropzone
                 accept="image/*"
-                onChange={handleFileChange}
-                className="w-full rounded-field border border-border bg-surface px-3 py-2 text-sm text-ink-700"
+                onFiles={([file]) => {
+                  setSubmitError(null);
+                  setFormData((prev) => ({
+                    ...prev,
+                    imageFile: file,
+                    imageUrl: URL.createObjectURL(file),
+                  }));
+                }}
+                onReject={() => setSubmitError("Choose an image file.")}
               />
             </Field>
             <TextField

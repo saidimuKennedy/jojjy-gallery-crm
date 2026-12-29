@@ -62,10 +62,20 @@ export default async function handler(
           .json({ success: false, message: "Ticket type not found" });
       }
 
-      const { name, description, price, quantity, salesStart, salesEnd, archived } =
+      const {
+        name,
+        description,
+        refundPolicy,
+        price,
+        quantity,
+        salesStart,
+        salesEnd,
+        archived,
+      } =
         req.body as {
           name?: string;
           description?: string | null;
+          refundPolicy?: string | null;
           price?: number | string;
           quantity?: number | string;
           salesStart?: string | null;
@@ -76,6 +86,7 @@ export default async function handler(
       const data: {
         name?: string;
         description?: string | null;
+        refundPolicy?: string | null;
         price?: number;
         quantity?: number;
         salesStart?: Date | null;
@@ -96,6 +107,13 @@ export default async function handler(
         data.description =
           typeof description === "string" && description.trim()
             ? description.trim().slice(0, 1000)
+            : null;
+      }
+
+      if (refundPolicy !== undefined) {
+        data.refundPolicy =
+          typeof refundPolicy === "string" && refundPolicy.trim()
+            ? refundPolicy.trim().slice(0, 500)
             : null;
       }
 

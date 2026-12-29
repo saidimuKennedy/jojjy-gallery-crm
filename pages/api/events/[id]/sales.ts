@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import prisma from "@/lib/prisma";
 import { requirePermission } from "@/lib/require-permission";
+import { getStoreCurrency } from "@/lib/store-settings";
 
 /**
  * Factual event sales intelligence, derived only from persisted rows.
@@ -9,8 +10,8 @@ import { requirePermission } from "@/lib/require-permission";
  * - TICKET SOLD (rows): COUNT(Ticket WHERE ticketTypeId)
  * - TICKET SOLD (orders): SUM(PAID OrderItem.quantity)
  *   All three are returned so discrepancies stay visible, never hidden.
- * - Gross catalogue: SUM(PAID item qty × unitPrice), labelled per order
- *   currency (ticket catalogue is USD). No silent FX.
+ * - Gross catalogue: SUM(PAID item qty × unitPrice), labelled with the store
+ *   currency (tickets have no per-tier currency). No silent FX.
  * - Purchasers: distinct PAID orders containing this event's tickets.
  *   Purchasers are NOT attendees (no check-in workflow exists).
  */
@@ -58,10 +59,13 @@ export default async function handler(
         .json({ success: false, message: "Event not found" });
     }
 
-    const types = await prisma.ticketType.findMany({
-      where: { eventId },
-      orderBy: { price: "asc" },
-    });
+    const [types, storeCurrency] = await Promise.all([
+      prisma.ticketType.findMany({
+        where: { eventId },
+        orderBy: { price: "asc" },
+      }),
+      getStoreCurrency(),
+    ]);
     const typeIds = types.map((t) => t.id);
 
     const [ticketRowCount, paidItems] = await Promise.all([
@@ -114,10 +118,10 @@ export default async function handler(
         price: t.price.toNumber(),
         quantity: t.quantity,
         quantitySold: t.quantitySold,
-        remaining: Math.max(0, t.quantity - t.quantitySold),
+        remaining: Math.max(0, t.quantity - t.quantitySold - t.quantityReserved),
         paidItemQuantity: paidQty,
         grossCatalogue,
-        grossCurrency: "USD",
+        grossCurrency: storeCurrency,
         salesStart: t.salesStart ? t.salesStart.toISOString() : null,
         salesEnd: t.salesEnd ? t.salesEnd.toISOString() : null,
       };
@@ -189,11 +193,12 @@ export default async function handler(
           capacity: types.reduce((s, t) => s + t.quantity, 0),
           sold: types.reduce((s, t) => s + t.quantitySold, 0),
           remaining: types.reduce(
-            (s, t) => s + Math.max(0, t.quantity - t.quantitySold),
+            (s, t) =>
+              s + Math.max(0, t.quantity - t.quantitySold - t.quantityReserved),
             0
           ),
           grossCatalogue: grossCatalogueTotal,
-          grossCurrency: "USD",
+          grossCurrency: storeCurrency,
           purchaserOrders: totalPurchasers,
         },
         types: byType,

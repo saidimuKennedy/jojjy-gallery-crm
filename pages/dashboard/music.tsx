@@ -11,6 +11,7 @@ import {
   CurrencyField,
   EmptyState,
   Field,
+  FileDropzone,
   LinkButton,
   LoadingState,
   Modal,
@@ -27,7 +28,17 @@ import {
 import MediaUrlField from "@/components/Admin/MediaUrlField";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useResumeAction } from "@/hooks/useResumeAction";
+import { useStoreCurrency } from "@/hooks/useStoreCurrency";
 import { slugify } from "@/lib/music";
+
+/** ISO timestamp → value for a local datetime-local input. */
+function toDatetimeLocal(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 type TrackRow = {
   id: number;
@@ -49,6 +60,7 @@ type ReleaseRow = {
   releaseType: string;
   genre: string | null;
   publishStatus: string;
+  publishAt: string | null;
   releaseDate: string | null;
   playCount: number;
   unlockCount: number;
@@ -84,8 +96,11 @@ type ReleaseForm = {
   genre: string;
   releaseDate: string;
   publishStatus: string;
+  publishAt: string;
   accessMode: string;
   price: string;
+  /** Empty means "use the store currency". */
+  currency: string;
   paidPlayLimit: string;
 };
 
@@ -101,8 +116,10 @@ const emptyForm = (): ReleaseForm => ({
   genre: "",
   releaseDate: "",
   publishStatus: "DRAFT",
+  publishAt: "",
   accessMode: "PAID",
   price: "",
+  currency: "",
   paidPlayLimit: "3",
 });
 
@@ -153,8 +170,10 @@ export default function MusicPage() {
   const [grantReleaseId, setGrantReleaseId] = useState("");
   const [grantPlanId, setGrantPlanId] = useState("");
 
+  const { currency: storeCurrency } = useStoreCurrency();
   const [planForm, setPlanForm] = useState({
     name: "Studio Pass",
+    currency: "",
     price: "1000",
     durationDays: "30",
     description: "",
@@ -165,6 +184,7 @@ export default function MusicPage() {
   const resetPlanForm = () =>
     setPlanForm({
       name: "Studio Pass",
+      currency: "",
       price: "1000",
       durationDays: "30",
       description: "",
@@ -185,11 +205,13 @@ export default function MusicPage() {
         genre: editing.genre || "",
         releaseDate: editing.releaseDate ? editing.releaseDate.slice(0, 10) : "",
         publishStatus: editing.publishStatus,
+        publishAt: toDatetimeLocal(editing.publishAt),
         accessMode: editing.accessPolicy?.accessMode || "PAID",
         price:
           editing.accessPolicy?.price != null
             ? String(editing.accessPolicy.price)
             : "",
+        currency: editing.accessPolicy?.currency ?? "",
         paidPlayLimit: String(editing.accessPolicy?.paidPlayLimit ?? 3),
       });
     } else {
@@ -240,6 +262,18 @@ export default function MusicPage() {
     setSaving(true);
     setFormError(null);
     try {
+      // Preview limit: 0 is valid (no free previews). Preserve it explicitly
+      // instead of the truthiness trap (`0 || 3` would force 3).
+      const parsedLimit = Number(form.paidPlayLimit);
+      const paidPlayLimit =
+        form.paidPlayLimit.trim() === "" || !Number.isFinite(parsedLimit)
+          ? 3
+          : Math.min(100, Math.max(0, Math.floor(parsedLimit)));
+
+      if (form.publishStatus === "SCHEDULED" && !form.publishAt) {
+        throw new Error("A publish date/time is required for scheduled releases.");
+      }
+
       const payload = {
         title: form.title,
         slug: form.slug || undefined,
@@ -252,9 +286,11 @@ export default function MusicPage() {
         genre: form.genre || null,
         releaseDate: form.releaseDate || null,
         publishStatus: form.publishStatus,
+        publishAt: form.publishAt ? new Date(form.publishAt).toISOString() : null,
         accessMode: form.accessMode,
         price: form.price || null,
-        paidPlayLimit: Number(form.paidPlayLimit) || 3,
+        currency: form.currency || storeCurrency,
+        paidPlayLimit,
       };
       const res = await fetch(
         editing ? `/api/music/releases/${editing.id}` : "/api/music/releases",
@@ -289,17 +325,12 @@ export default function MusicPage() {
     mutate();
   };
 
-  const addTrack = async () => {
+  const uploadTracks = async (files: File[]) => {
     if (!editing) return;
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "audio/*,.mp3,.wav,.flac";
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      setUploading(true);
-      setFormError(null);
-      try {
+    setUploading(true);
+    setFormError(null);
+    try {
+      for (const file of files) {
         const body = new FormData();
         body.append("file", file);
         const up = await fetch("/api/upload/audio", { method: "POST", body });
@@ -310,7 +341,10 @@ export default function MusicPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: trackTitle || file.name.replace(/\.[^.]+$/, ""),
+            // A typed title only applies when a single file is uploaded.
+            title:
+              (files.length === 1 && trackTitle) ||
+              file.name.replace(/\.[^.]+$/, ""),
             storageKey: upJson.storageKey,
             duration: upJson.duration,
             fileSize: upJson.fileSize,
@@ -318,18 +352,23 @@ export default function MusicPage() {
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.message || "Track create failed");
-        setTrackTitle("");
-        const refreshed = await fetch(`/api/music/releases/${editing.id}`);
-        const refreshedJson = await refreshed.json();
-        setEditing(refreshedJson.data);
-        mutate();
-      } catch (e) {
-        setFormError((e as Error).message);
-      } finally {
-        setUploading(false);
       }
-    };
-    input.click();
+      setTrackTitle("");
+    } catch (e) {
+      setFormError((e as Error).message);
+    } finally {
+      try {
+        const refreshed = await fetch(`/api/music/releases/${editing.id}`);
+        if (refreshed.ok) {
+          const refreshedJson = await refreshed.json();
+          if (refreshedJson.data) setEditing(refreshedJson.data);
+        }
+      } catch {
+        // Keep the current view; the list refresh below still reflects state.
+      }
+      mutate();
+      setUploading(false);
+    }
   };
 
   const deleteTrack = async (trackId: number) => {
@@ -388,7 +427,11 @@ export default function MusicPage() {
       method: isEdit ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
-        isEdit ? { ...planForm, id: editingPlanId } : planForm
+        {
+          ...planForm,
+          currency: planForm.currency || storeCurrency,
+          ...(isEdit ? { id: editingPlanId } : {}),
+        }
       ),
     });
     const json = await res.json();
@@ -406,6 +449,7 @@ export default function MusicPage() {
   const startPlanEdit = (plan: PlanRow) => {
     setPlanForm({
       name: plan.name,
+      currency: plan.currency,
       price: String(plan.price),
       durationDays: String(plan.durationDays),
       description: plan.description ?? "",
@@ -788,8 +832,12 @@ export default function MusicPage() {
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Price (KES)">
+            <Field label="Price">
               <CurrencyField
+                currency={planForm.currency || storeCurrency}
+                onCurrencyChange={(c) =>
+                  setPlanForm((f) => ({ ...f, currency: c }))
+                }
                 value={planForm.price}
                 onChange={(e) =>
                   setPlanForm((f) => ({ ...f, price: e.target.value }))
@@ -941,6 +989,22 @@ export default function MusicPage() {
               </Select>
             </Field>
           </div>
+          {form.publishStatus === "SCHEDULED" && (
+            <Field
+              label="Publish date & time"
+              required
+              hint="The release goes public automatically once this time passes."
+            >
+              <TextField
+                type="datetime-local"
+                value={form.publishAt}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, publishAt: e.target.value }))
+                }
+                required
+              />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Release date">
               <TextField
@@ -977,8 +1041,12 @@ export default function MusicPage() {
               </Select>
             </Field>
             {form.accessMode === "PAID" && (
-              <Field label="Price (KES)">
+              <Field label="Price">
                 <CurrencyField
+                  currency={form.currency || storeCurrency}
+                  onCurrencyChange={(c) =>
+                    setForm((f) => ({ ...f, currency: c }))
+                  }
                   value={form.price}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, price: e.target.value }))
@@ -1024,21 +1092,27 @@ export default function MusicPage() {
                   </li>
                 ))}
               </ul>
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 space-y-2">
                 <TextField
                   aria-label="Track title"
-                  placeholder="Track title"
+                  placeholder="Track title (used when uploading a single file)"
                   value={trackTitle}
                   onChange={(e) => setTrackTitle(e.target.value)}
                 />
-                <Button
-                  type="button"
-                  disabled={uploading}
-                  onClick={addTrack}
-                  className="shrink-0"
+                <FileDropzone
+                  accept="audio/*,.mp3,.wav,.flac"
+                  multiple
+                  busy={uploading}
+                  onFiles={(files) => void uploadTracks(files)}
+                  onReject={() => setFormError("Only audio files can be added as tracks.")}
                 >
-                  {uploading ? "Uploading…" : "Upload audio"}
-                </Button>
+                  <span className="font-medium text-ink-700">
+                    Drag audio files here, or click to upload
+                  </span>
+                  <span className="text-xs text-ink-500">
+                    MP3, WAV or FLAC. Drop several to add them in order.
+                  </span>
+                </FileDropzone>
               </div>
             </div>
           )}

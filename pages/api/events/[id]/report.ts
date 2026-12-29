@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import prisma from "@/lib/prisma";
 import { requirePermission } from "@/lib/require-permission";
+import { getStoreCurrency } from "@/lib/store-settings";
 import { releaseExpiredTicketReservations } from "@/lib/ticketing/inventory";
 
 /**
@@ -51,10 +52,13 @@ export default async function handler(
 
     await releaseExpiredTicketReservations();
 
-    const types = await prisma.ticketType.findMany({
-      where: { eventId },
-      orderBy: { price: "asc" },
-    });
+    const [types, storeCurrency] = await Promise.all([
+      prisma.ticketType.findMany({
+        where: { eventId },
+        orderBy: { price: "asc" },
+      }),
+      getStoreCurrency(),
+    ]);
     const typeIds = types.map((t) => t.id);
 
     const tickets = typeIds.length
@@ -118,7 +122,7 @@ export default async function handler(
         refundedTickets: typeTickets.filter((tk) => tk.status === "REFUNDED")
           .length,
         grossPaid,
-        currency: "USD",
+        currency: storeCurrency,
         salesStart: t.salesStart ? t.salesStart.toISOString() : null,
         salesEnd: t.salesEnd ? t.salesEnd.toISOString() : null,
         archivedAt: t.archivedAt ? t.archivedAt.toISOString() : null,
@@ -138,7 +142,7 @@ export default async function handler(
       grossPaid: grossPaidTotal,
       refunded: refundedTotal,
       netPaid: Math.round((grossPaidTotal - refundedTotal) * 100) / 100,
-      currency: "USD",
+      currency: storeCurrency,
     };
 
     // Optional attendee/report CSV, gated on export permission.

@@ -377,7 +377,7 @@ export default function DashboardPage() {
             </section>
           )}
 
-          <div className="mt-8 grid items-start gap-8 lg:grid-cols-3">
+          <div className={`mt-8 grid items-start gap-8 ${overview.upcomingEvent ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
             {overview.commerce && (
               <section aria-label="Commerce" className="lg:col-span-2">
                 <SectionTitle
@@ -727,8 +727,10 @@ export default function DashboardPage() {
               </section>
             )}
 
+          </div>
+
             {drafts !== null && drafts.length > 0 && (
-              <section aria-label="Continue working">
+              <section aria-label="Continue working" className="mt-8">
                 <SectionTitle title="Continue working" />
                 <Card padded={false} className="px-4 py-2">
                   <ul className="divide-y divide-ink-100">
@@ -769,7 +771,6 @@ export default function DashboardPage() {
                 </p>
               </section>
             )}
-          </div>
 
           {drafts !== null && drafts.length === 0 && !overview.recentOrders && (
             <p className="mt-8 text-xs text-ink-500">

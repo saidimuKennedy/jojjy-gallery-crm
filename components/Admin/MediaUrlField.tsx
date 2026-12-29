@@ -1,6 +1,6 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import { normalizeMediaUrl } from "@/lib/media-url";
-import { Button, Field, TextField } from "@/components/ui";
+import { Button, Field, FileDropzone, TextField } from "@/components/ui";
 
 /**
  * Shared media source field: upload from this device (stored via
@@ -27,7 +27,6 @@ export default function MediaUrlField({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const uploadFile = async (file: File) => {
     setError(null);
@@ -43,7 +42,6 @@ export default function MediaUrlField({
       setError((err as Error).message);
     } finally {
       setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -89,25 +87,17 @@ export default function MediaUrlField({
         </div>
       ) : (
         <div className="mt-1 space-y-2">
-          <div>
-            <Button
-              variant="secondary"
-              disabled={uploading}
-              onClick={() => fileRef.current?.click()}
-            >
-              {uploading ? "Uploading…" : "Upload from this device"}
-            </Button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept={accept}
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void uploadFile(file);
-              }}
-            />
-          </div>
+          <FileDropzone
+            accept={accept}
+            busy={uploading}
+            onFiles={([file]) => void uploadFile(file)}
+            onReject={() => setError("That file type is not allowed here.")}
+          >
+            <span className="font-medium text-ink-700">
+              Drag a file here, or click to upload
+            </span>
+            <span className="text-xs text-ink-500">From this device</span>
+          </FileDropzone>
           <div className="flex gap-2">
             <TextField
               type="url"

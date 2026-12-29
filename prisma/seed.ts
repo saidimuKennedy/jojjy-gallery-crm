@@ -38,6 +38,7 @@ const DEFAULT_PERMISSIONS = [
   { key: "announcements:write", description: "Create and send announcements" },
   { key: "staff:read", description: "View staff and permissions" },
   { key: "staff:write", description: "Manage staff, roles, and permissions" },
+  { key: "settings:write", description: "Change store settings such as currency" },
   { key: "music:read", description: "View music releases and plans" },
   { key: "music:write", description: "Create/update music and grant access" },
   { key: "music:publish", description: "Publish or schedule music releases" },
@@ -53,7 +54,11 @@ const DEFAULT_ROLES: { name: string; description: string; keys: string[] }[] = [
     name: "Staff",
     description: "Daily operations. Cannot manage staff, approve refunds, or export reports.",
     keys: DEFAULT_PERMISSIONS.map((p) => p.key).filter(
-      (k) => k !== "staff:write" && k !== "orders:refund-approve" && k !== "reporting:export"
+      (k) =>
+        k !== "staff:write" &&
+        k !== "orders:refund-approve" &&
+        k !== "reporting:export" &&
+        k !== "settings:write"
     ),
   },
   {
@@ -128,6 +133,14 @@ async function main() {
         update: { description: p.description },
       });
     }
+
+    // Store-wide currency row (singleton). Only created when absent so a
+    // currency chosen in Settings is never overwritten by re-seeding.
+    await prisma.storeSetting.upsert({
+      where: { id: 1 },
+      create: { id: 1, currency: "USD" },
+      update: {},
+    });
 
     const allPerms = await prisma.crmPermission.findMany();
 
