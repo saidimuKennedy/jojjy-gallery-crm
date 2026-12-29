@@ -16,7 +16,11 @@ FROM node:24-slim AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-ENV NEXT_TELEMETRY_DISABLED=1
+# NEXT_PUBLIC_* values are inlined at build time ("View public page" links in
+# the CRM use NEXT_PUBLIC_GALLERY_URL), so it must be present during `next build`.
+ARG NEXT_PUBLIC_GALLERY_URL
+ENV NEXT_PUBLIC_GALLERY_URL=$NEXT_PUBLIC_GALLERY_URL \
+    NEXT_TELEMETRY_DISABLED=1
 RUN npx prisma generate && npm run build
 
 FROM node:24-slim AS runner
